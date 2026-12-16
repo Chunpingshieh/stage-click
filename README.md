@@ -1,0 +1,46 @@
+# Stage Click
+
+A click (metronome) app for playing live. It plays a whole set list, with steady songs and songs whose tempo changes, using one click sound at one volume. After the first visit it works with no internet.
+
+Open https://chunpingshieh.github.io/stage-click/ in Safari, then Share → Add to Home Screen. Open it once from the Home Screen while online. Settings (⚙) shows "✓ Ready to work offline" when it is safe to use with no internet.
+
+The app has no songs built in. You load a set list file (Settings → Load set list file). The app keeps it on the phone. "Save / share set list file" sends it to others (AirDrop, LINE, Files).
+
+## Modes
+
+- **Stage**: Start/Stop, Prev/Next. While it plays, only Stop works. When a song with a tempo map ends, the next song is selected.
+- **Practice**: also jump to any named part of a song (1 count-in bar at that part's tempo), and edit, add, move or delete songs.
+
+## Set list file
+
+A JSON file. `bpm` always means clicks per minute.
+
+```json
+{"title": "Example", "songs": [
+  {"name": "Steady song", "bpm": 120, "beats": 4},
+  {"name": "Changing song", "countIn": "4", "parts": [
+    {"name": "Intro", "bpm": 100, "bars": "4x4"},
+    {"name": "Speed up", "bpm": 140, "to": 170, "bars": "4x4"},
+    {"bpm": 170, "bars": "7x4 5 6"},
+    {"name": "Ending", "bpm": 120, "bars": "4 r4 4"}
+  ]}
+]}
+```
+
+- **Steady song**: `bpm` and `beats` (clicks per bar). It clicks until you press Stop.
+- **Song with a tempo map**: a list of `parts`, played in order. It stops by itself after the last bar.
+  - `bars`: bars separated by spaces. `5` is a bar of 5 clicks. `5x8` is 8 such bars. `r3.5` adds 3.5 beats of silence after the bar before it.
+  - `to`: makes the part a ramp. The bpm changes evenly per click, from `bpm` on the first click to `to` on the last.
+  - `name`: optional. Named parts are the jump buttons in practice mode. A part without a name belongs to the named part before it.
+  - `countIn`: optional, written like `bars`, played at the first part's bpm. Without it, the count-in setting is used (0, 1 or 2 bars).
+- The first click of each bar is the accent. Count-in clicks are pitched 5 semitones higher.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `song.js` | Checks a set list file and turns a song into click times. |
+| `player.js` | Plays the clicks with Web Audio, scheduled ahead so timing stays exact. |
+| `app.js`, `index.html`, `style.css` | The screen. |
+| `sw.js` | Saves the app on the phone for offline use. Change `VERSION` on every release. |
+| `sounds/` | The accent and normal click. |
