@@ -14,7 +14,7 @@ const store = {
   },
 };
 let setlist = store.get("setlist", null);
-let settings = { mode: "stage", countIn: 1, volume: 80, ...store.get("settings", {}) };
+let settings = { mode: "stage", countIn: 1, volume: 80, link: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
 const songs = () => (setlist ? setlist.songs : []);
 const song = () => songs()[current];
@@ -46,6 +46,7 @@ function render() {
   $("next").disabled = player.playing || current >= songs().length - 1;
   $("edit").disabled = player.playing;
   $("add").disabled = player.playing;
+  $("update").disabled = player.playing;
   if (!has) return;
 
   const s = song();
@@ -169,17 +170,42 @@ async function saveFile() {
   a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
+// One tap: download the set list from the saved link. Keeps the selected song if it is still there.
+async function updateFromLink() {
+  if (!settings.link) { toast("Add the set list link in Settings (⚙) first"); return; }
+  try {
+    const sep = settings.link.includes("?") ? "&" : "?";
+    const res = await fetch(`${settings.link}${sep}t=${Date.now()}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`The link answered ${res.status}`);
+    const data = checkSetlist(JSON.parse(await res.text()));
+    const name = song() && song().name;
+    setlist = data;
+    current = Math.max(0, songs().findIndex((s) => s.name === name));
+    saveAll(); render();
+    toast(`Updated: ${data.songs.length} songs`);
+  } catch (err) {
+    toast("Could not update. Your set list is unchanged.\n" + err.message, 8000);
+  }
+}
+$("update").onclick = updateFromLink;
+$("emptyLink").onclick = () => { openSettings(); $("link").focus(); };
 $("emptyLoad").onclick = pickFile;
 $("emptyExample").onclick = loadExample;
 
 // ---- settings
-$("settingsBtn").onclick = async () => {
+async function openSettings() {
   $("countIn").value = String(settings.countIn);
+  $("link").value = settings.link;
   $("settings").showModal();
   const keys = "caches" in window ? await caches.keys() : [];
   const ready = navigator.serviceWorker && navigator.serviceWorker.controller && keys.length;
   $("offline").textContent = ready ? "✓ Ready to work offline" : "Not ready for offline yet. Open the app once more while online.";
   $("version").textContent = keys.join(" ");
+}
+$("settingsBtn").onclick = openSettings;
+$("link").onchange = (e) => {
+  settings.link = e.target.value.trim(); saveAll();
+  if (settings.link && !setlist) updateFromLink();
 };
 $("countIn").onchange = (e) => { settings.countIn = Number(e.target.value); saveAll(); };
 $("load").onclick = () => { $("settings").close(); pickFile(); };

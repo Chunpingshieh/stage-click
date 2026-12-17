@@ -1,6 +1,6 @@
 // Keeps every app file on the phone, so the app works with no internet.
 // Change VERSION on every release: phones pick up the new files the next time they open the app online.
-const VERSION = "stage-click-v1";
+const VERSION = "stage-click-v2";
 const FILES = [
   "./", "index.html", "app.js", "song.js", "player.js", "style.css",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",

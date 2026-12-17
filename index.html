@@ -40,10 +40,12 @@
   <section id="sections" class="practice-only"></section>
 
   <ol id="list"></ol>
+  <button id="update" class="practice-only wide">⟳ Update set list from link</button>
   <button id="add" class="practice-only wide">+ Add steady song</button>
 
   <div id="empty" hidden>
     <p>No set list yet.</p>
+    <button id="emptyLink" class="wide">Set list link…</button>
     <button id="emptyLoad" class="wide">Load set list file</button>
     <button id="emptyExample" class="wide">Try the example set list</button>
   </div>
@@ -57,6 +59,9 @@
       <option value="1">1 bar</option>
       <option value="2">2 bars</option>
     </select>
+  </label>
+  <label>Set list link (used by Update)
+    <input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/setlist.json">
   </label>
   <button id="load" class="wide">Load set list file</button>
   <button id="save" class="wide">Save / share set list file</button>
