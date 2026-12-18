@@ -15,7 +15,7 @@ Edits made on the phone stay on that phone until the next update from the link.
 
 ## Modes
 
-- **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. While a song plays, only Stop works. When a song ends or you stop it, the next song is selected (a song with a tempo map only when it ends by itself). To go to Practice, hold the small "Practice (hold)" button for 1 s.
+- **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
 - **Practice**: Start/Stop with one tap, the full song list, volume, Settings (⚙), and the Stage/Practice switch. You can also jump to any named part of a song (1 count-in bar at that part's tempo), and edit, add, move or delete songs.
 
 ## Set list file

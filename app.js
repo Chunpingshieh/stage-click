@@ -140,12 +140,7 @@ async function play(from = 0) {
   keepAwake(true);
   render();
 }
-function stop() {
-  player.stop(); keepAwake(false);
-  // on stage, a steady song only ends by Stop: get the next song ready
-  if (onStage() && isSteady(song()) && current < songs().length - 1) current++;
-  saveAll(); render();
-}
+function stop() { player.stop(); keepAwake(false); render(); }
 
 // Runs action once a finger stays on el for HOLD_MS, so a stray hit does nothing.
 const HOLD_MS = 1000;
