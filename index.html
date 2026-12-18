@@ -15,11 +15,12 @@
 </head>
 <body>
 <header>
-  <div class="modes" role="tablist">
+  <div class="modes practice-only" role="tablist">
     <button data-mode="stage">Stage</button>
     <button data-mode="practice">Practice</button>
   </div>
-  <button id="settingsBtn" aria-label="Settings">⚙</button>
+  <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
+  <button id="toPractice" class="stage-only hold">Practice (hold)</button>
 </header>
 
 <main>
@@ -28,18 +29,19 @@
     <h1 id="title"></h1>
     <div id="info"></div>
     <div id="dots"></div>
-    <button id="play">Start</button>
+    <button id="play" class="hold">Start</button>
     <div class="row">
       <button id="prev">◀ Prev</button>
       <button id="edit" class="practice-only">Edit</button>
       <button id="next">Next ▶</button>
     </div>
-    <label class="vol">Volume <input type="range" id="vol" min="0" max="100"></label>
+    <div id="upnext" class="stage-only"><div id="next1"></div><div id="next2"></div></div>
+    <label class="vol practice-only">Volume <input type="range" id="vol" min="0" max="100"></label>
   </section>
 
   <section id="sections" class="practice-only"></section>
 
-  <ol id="list"></ol>
+  <ol id="list" class="practice-only"></ol>
   <button id="update" class="practice-only wide">⟳ Update set list from link</button>
   <button id="add" class="practice-only wide">+ Add steady song</button>
 

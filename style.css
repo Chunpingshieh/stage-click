@@ -10,6 +10,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
 body {
   font: 17px/1.4 -apple-system, system-ui, "PingFang TC", sans-serif;
@@ -71,6 +72,23 @@ body.playing #list li { opacity: 0.5; }
 body.playing #list li.on { opacity: 1; }
 
 body:not(.practice) .practice-only { display: none !important; }
+body.practice .stage-only { display: none !important; }
+
+/* Hold buttons: a bar fills while the finger stays on (1 s, same as HOLD_MS in app.js). */
+.hold { position: relative; overflow: hidden; -webkit-touch-callout: none; }
+.hold::after { content: ""; position: absolute; inset: 0 100% 0 0; background: rgba(255, 255, 255, 0.35); pointer-events: none; }
+.hold.holding::after { right: 0; transition: right 1s linear; }
+
+/* Stage: one screen, no scrolling, a huge Start/Stop for a knuckle. */
+body:not(.practice) { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+body:not(.practice) main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body:not(.practice) #now { flex: 1; display: flex; flex-direction: column; }
+body:not(.practice) #play { flex: 1; min-height: 40vh; font-size: 56px; }
+body:not(.practice) .hold { touch-action: none; }
+#play small { display: block; font-size: 20px; font-weight: 400; }
+#toPractice { margin-left: auto; min-height: 36px; padding: 6px 12px; font-size: 14px; color: var(--dim); }
+#upnext { color: var(--dim); text-align: left; padding: 0 4px 6px; }
+#upnext div { min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 dialog {
   background: var(--panel); color: var(--text); border: 1px solid var(--line);

@@ -28,6 +28,7 @@ function toast(text, ms = 3500) {
   clearTimeout(toast.timer); toast.timer = setTimeout(() => (t.hidden = true), ms);
 }
 
+const onStage = () => settings.mode === "stage";
 const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${s.beats} beats` : `Tempo map · starts at ${s.parts[0].bpm} bpm`);
 
 // ---- screen
@@ -40,7 +41,9 @@ function render() {
   $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = has;
   $("sections").hidden = !has;
   $("vol").value = settings.volume;
-  $("play").textContent = player.playing ? "Stop" : "Start";
+  if (!player.playing) $("play").textContent = "Start";
+  else if (onStage()) $("play").innerHTML = "Stop<small>hold 1 s</small>";
+  else $("play").textContent = "Stop";
   $("play").classList.toggle("stop", player.playing);
   $("prev").disabled = player.playing || current === 0;
   $("next").disabled = player.playing || current >= songs().length - 1;
@@ -53,6 +56,9 @@ function render() {
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
   if (!player.playing) { $("info").textContent = summary(s); drawDots(null); }
+  const upNext = (label, i) => (i < songs().length ? `${label}: ${i + 1}. ${songs()[i].name}` : "");
+  $("next1").textContent = upNext("Next", current + 1) || "Last song";
+  $("next2").textContent = upNext("Then", current + 2);
 
   $("list").replaceChildren(...songs().map((x, i) => {
     const li = document.createElement("li");
@@ -126,22 +132,51 @@ async function play(from = 0) {
   const s = song();
   player.start(clicks(s, { from, countInBars: Number(settings.countIn) }), () => {
     // the song ended: on stage, get the next song ready
-    if (settings.mode === "stage" && current < songs().length - 1) current++;
+    if (onStage() && current < songs().length - 1) current++;
     saveAll(); keepAwake(false); render();
   });
   keepAwake(true);
   render();
 }
-function stop() { player.stop(); keepAwake(false); render(); }
+function stop() {
+  if (!player.playing) return;   // the song already ended by itself, e.g. during a hold
+  player.stop(); keepAwake(false);
+  // on stage, a steady song only ends by Stop: get the next song ready
+  if (onStage() && isSteady(song()) && current < songs().length - 1) current++;
+  saveAll(); render();
+}
 
-$("play").onclick = () => (player.playing ? stop() : play(0));
+// Runs action once a finger stays on el for HOLD_MS, so a stray hit does nothing.
+// active() says whether el needs a hold right now. el.held is true after a hold fired,
+// so its click handler can skip the click that comes when the finger lifts.
+const HOLD_MS = 1000;
+function onHold(el, active, action) {
+  let timer = null;
+  const cancel = () => { clearTimeout(timer); el.classList.remove("holding"); };
+  el.addEventListener("pointerdown", () => {
+    el.held = false;
+    if (!active()) return;
+    el.classList.add("holding");
+    timer = setTimeout(() => { cancel(); el.held = true; action(); }, HOLD_MS);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, cancel);
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+
+// Start is one tap. Stop is one tap in practice, a hold on stage.
+onHold($("play"), () => player.playing && onStage(), stop);
+$("play").onclick = () => {
+  if ($("play").held) return;
+  if (!player.playing) play(0);
+  else if (!onStage()) stop();
+};
 $("prev").onclick = () => { current--; saveAll(); render(); };
 $("next").onclick = () => { current++; saveAll(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
 player.setVolume(settings.volume / 100);
-for (const b of document.querySelectorAll(".modes button")) {
-  b.onclick = () => { settings.mode = b.dataset.mode; saveAll(); render(); };
-}
+const setMode = (mode) => { settings.mode = mode; saveAll(); render(); };
+for (const b of document.querySelectorAll(".modes button")) b.onclick = () => setMode(b.dataset.mode);
+onHold($("toPractice"), () => true, () => setMode("practice"));
 
 // ---- set list file
 function useSetlist(data, from) {
