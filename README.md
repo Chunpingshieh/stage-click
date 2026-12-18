@@ -4,6 +4,8 @@ A click (metronome) app for playing live. It plays a whole set list, with steady
 
 Open https://chunpingshieh.github.io/stage-click/ in Safari, then Share → Add to Home Screen. Open it once from the Home Screen while online. Settings (⚙) shows "✓ Ready to work offline" when it is safe to use with no internet.
 
+To get a new version of the app: Practice → ⚙ → Update app (needs internet). Settings also shows the version the screen runs and the version saved on the phone. They should match.
+
 The app has no songs built in. It keeps one set list on the phone. Two ways to get it there:
 
 - **From a link (one tap):** paste the link of a set list file in Settings → Set list link, once. Then Practice → "⟳ Update set list from link" downloads the latest version. It never updates by itself. A secret GitHub Gist works well as the link (use its "Raw" link without the version part: `https://gist.githubusercontent.com/<user>/<id>/raw/setlist.json`).

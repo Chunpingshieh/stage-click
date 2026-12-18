@@ -21,6 +21,10 @@ const song = () => songs()[current];
 const saveAll = () => { store.set("setlist", setlist); store.set("settings", settings); store.set("current", current); };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+// For Settings: the version this screen was loaded from. Asked once at start,
+// because a newer version can be saved later without the screen running it.
+const screenVersion = !navigator.serviceWorker?.controller ? Promise.resolve("from the internet")
+  : fetch("sw-version").then((r) => (r.ok ? r.text() : "older than v6")).catch(() => "unknown");
 
 function toast(text, ms = 3500) {
   const t = $("toast");
@@ -222,9 +226,37 @@ async function openSettings() {
   const keys = "caches" in window ? await caches.keys() : [];
   const ready = navigator.serviceWorker && navigator.serviceWorker.controller && keys.length;
   $("offline").textContent = ready ? "✓ Ready to work offline" : "Not ready for offline yet. Open the app once more while online.";
-  $("version").textContent = keys.join(" ");
+  const running = await screenVersion;
+  $("versions").textContent = `Screen runs: ${running} · Saved: ${keys.join(" ") || "none"}` +
+    (keys.length && !keys.includes(running) ? ". Tap Update app." : "");
+  $("updateApp").disabled = player.playing;
+}
+// Gets a new version if there is one, then reloads, so the screen runs the newest saved files.
+async function updateApp() {
+  if (player.playing) return;
+  try {
+    const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+    if (!reg) throw new Error("This browser has not saved the app yet.");
+    $("updateApp").textContent = "Updating…";
+    await reg.update();
+    const sw = reg.installing || reg.waiting;
+    if (sw) {
+      await new Promise((ok, fail) => {
+        const check = () => {
+          if (sw.state === "activated") ok();
+          if (sw.state === "redundant") fail(new Error("The download stopped. Try again."));
+        };
+        sw.onstatechange = check; check();
+      });
+    }
+    location.reload();
+  } catch (err) {
+    $("updateApp").textContent = "Update app";
+    toast("Could not update the app. Are you online?\n" + err.message, 8000);
+  }
 }
 $("settingsBtn").onclick = openSettings;
+$("updateApp").onclick = updateApp;
 $("link").onchange = (e) => {
   settings.link = e.target.value.trim(); saveAll();
   if (settings.link && !setlist) updateFromLink();
