@@ -1,6 +1,6 @@
 // Keeps every app file on the phone, so the app works with no internet.
 // Change VERSION on every release: phones pick up the new files the next time they open the app online.
-const VERSION = "stage-click-v4";
+const VERSION = "stage-click-v5";
 const FILES = [
   "./", "index.html", "app.js", "song.js", "player.js", "style.css",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
@@ -8,7 +8,9 @@ const FILES = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  // "reload" skips the browser's own short-term copy, so a release never saves old files.
+  const fresh = FILES.map((f) => new Request(f, { cache: "reload" }));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
