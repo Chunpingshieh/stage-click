@@ -218,12 +218,22 @@ async function openSettings() {
   $("countIn").value = String(settings.countIn);
   $("link").value = settings.link;
   $("settings").showModal();
+  document.activeElement.blur();   // open with nothing selected
   const keys = "caches" in window ? await caches.keys() : [];
   const ready = navigator.serviceWorker && navigator.serviceWorker.controller && keys.length;
   $("offline").textContent = ready ? "✓ Ready to work offline" : "Not ready for offline yet. Open the app once more while online.";
   const running = await screenVersion;
-  $("versions").textContent = `Screen runs: ${running} · Saved: ${keys.join(" ") || "none"}` +
-    (keys.length && !keys.includes(running) ? ". Tap Update app." : "");
+  const versions = `Screen runs: ${running} · Saved: ${keys.join(" ") || "none"}`;
+  $("versions").textContent = versions;
+  // Update app shows only when there is something newer than what the screen runs.
+  $("updateApp").hidden = true;
+  let note = "";
+  const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+  try { if (reg) { await reg.update(); note = " · Up to date"; } } catch {}   // offline: can't check
+  const newer = (reg && (reg.installing || reg.waiting)) || (keys.length && !keys.includes(running));
+  if (newer) note = " · A new version is ready";
+  $("versions").textContent = versions + note;
+  $("updateApp").hidden = !newer;
   $("updateApp").disabled = player.playing;
 }
 // Gets a new version if there is one, then reloads, so the screen runs the newest saved files.
