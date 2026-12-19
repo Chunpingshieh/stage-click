@@ -6,17 +6,13 @@ Open https://chunpingshieh.github.io/stage-click/ in Safari, then Share → Add 
 
 To get a new version of the app: Practice → ⚙. When there is one, Settings says "A new version is ready" and shows an Update app button (needs internet). Settings also shows the version the screen runs and the version saved on the phone.
 
-The app has no songs built in. It keeps one set list on the phone. Two ways to get it there:
-
-- **From a link (one tap):** paste the link of a set list file in Settings → Set list link, once. Then Practice → "⟳ Update set list from link" downloads the latest version. It never updates by itself. A secret GitHub Gist works well as the link (use its "Raw" link without the version part: `https://gist.githubusercontent.com/<user>/<id>/raw/setlist.json`).
-- **From a file:** Settings → Load set list file. "Save / share set list file" sends the phone's copy to others (AirDrop, LINE, Files).
-
-Edits made on the phone stay on that phone until the next update from the link.
+The app has no songs built in. It keeps one set list on the phone, as a file: Practice → **Open file** picks a set list file (from the Files app, iCloud Drive, …). **Save file** opens the share sheet: "Save to Files" writes the phone's copy back (Files offers to replace the old one), or send it with AirDrop or LINE. Edits made on the phone stay on that phone until you save the file.
 
 ## Modes
 
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
-- **Practice**: Start/Stop with one tap, the full song list, volume, Settings (⚙), and the Stage/Practice switch. You can also jump to any named part of a song (1 count-in bar at that part's tempo), and edit, add, move or delete songs.
+- **Practice**: Start/Stop with one tap, the full song list, volume, Settings (⚙), and the Stage/Practice switch. You can edit, add, move or delete songs, tempo maps included (Edit, then Steady or Tempo map).
+- **Map page** (Practice → Map, for songs with a tempo map): the bars of the song by section. Tap a bar or a section name to pick where Start plays from; nothing plays until Start. Turn on Loop, then tap the first and the last bar (or a section name) to play those bars again and again until Stop. A later start gets 1 count-in bar at that bar's tempo; a loop repeats with no count-in. The pick shows under the song name, and goes back to the start of the song when you pick another song. On stage a song always plays whole.
 
 ## Band: every phone plays the click
 
@@ -61,7 +57,7 @@ A JSON file. `bpm` always means clicks per minute.
 - **Song with a tempo map**: a list of `parts`, played in order. It stops by itself after the last bar.
   - `bars`: bars separated by spaces. `5` is a bar of 5 clicks. `5x8` is 8 such bars. `r3.5` adds 3.5 beats of silence after the bar before it.
   - `to`: makes the part a ramp. The bpm changes evenly per click, from `bpm` on the first click to `to` on the last.
-  - `name`: optional. Named parts are the jump buttons in practice mode. A part without a name belongs to the named part before it.
+  - `name`: optional. Named parts are the sections on the map page. A part without a name belongs to the named part before it.
   - `countIn`: optional, written like `bars`, played at the first part's bpm. Without it, the count-in setting is used (0, 1 or 2 bars).
 - The first click of each bar is the accent. Count-in clicks are pitched 5 semitones higher.
 
@@ -77,4 +73,4 @@ A JSON file. `bpm` always means clicks per minute.
 | `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
 | `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
-| `test/` | Band test on this PC: two headless Chrome tabs link and play (`node test/bandtest.mjs`). Not part of the app. |
+| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) and practice (`node test/practicetest.mjs`, map page and editor). Not part of the app. |
