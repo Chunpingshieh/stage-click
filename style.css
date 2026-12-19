@@ -118,4 +118,5 @@ dialog input, dialog select {
 #cam { display: block; width: 100%; border-radius: 8px; margin: 8px 0; }
 /* A follower plays what the leader starts: no song controls. */
 body.following .leader-only { display: none !important; }
-#bandState { white-space: pre-line; }
+#bandState, #bandDetails { white-space: pre-line; }
+#bandDetails { opacity: 0.6; font-family: monospace; }

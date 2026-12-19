@@ -22,12 +22,18 @@ Edits made on the phone stay on that phone until the next update from the link.
 
 Each player uses their own phone and wired earphones. The leader's phone starts and stops songs; the other phones (followers) play the same click at the same moment. Followers need no set list: the leader's phone sends each song.
 
-1. Everyone: Practice → Band. Type the same band code on every phone, once.
-2. Leader taps **Start band**. Everyone else taps **Join**. With internet, that is all: the phones link by themselves, over the room's Wi‑Fi or 4G.
+Once: type the same band code on every phone (Practice → Band), and join the leader's Personal Hotspot once on every phone, so it remembers it.
+
+At each practice:
+
+1. Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings. A phone picks a saved room Wi‑Fi over the hotspot, so check it is on the hotspot.
+2. Leader taps **Start band**. Everyone else taps **Join**. The phones link by themselves: the hotspot shares the leader's internet.
 
 The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms" or "Following · in sync ±2 ms". Keep the app open and the screen on (the app keeps it awake). If the line says "Sound is off: tap here", tap it: the phone turned the sound off (a call, another app), and only a tap turns it back on. A follower that loses the link keeps clicking and links again by itself; a follower that joins during a song joins in.
 
-**Use the hotspot** when the line says "loose" (more than ±20 ms) or "can't link", or when there is no internet: the leader turns on Personal Hotspot, and everyone else joins it in Wi‑Fi settings. On the hotspot, sync is about ±2 ms. With internet the app links again by itself. With no internet, each follower shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer.
+**Why the hotspot:** on it, the phones are about ±3 ms apart; all on the same room Wi‑Fi, about ±5 ms. On different networks (4G, or two Wi‑Fis) they also link, but at ±10 ms or more players can hear them apart, so the line says "loose" above ±6 ms. With no signal at all, each follower shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer.
+
+When the clicks sound apart, open Band on each phone and take a screenshot before you leave the band: the grey lines at the bottom show the clock and audio numbers.
 
 How it works: the phones talk straight to each other (WebRTC). To open that link they swap a short code with their network addresses, through a free public MQTT broker (`relay.js`, only the code, never the clicks) or by QR code. A public STUN server tells each phone its internet address, so phones on different networks can find each other. A follower pings the leader 10 times a second to learn the time difference between the two phones (the ± is half the fastest round trip), and the leader sends one start time for each song.
 

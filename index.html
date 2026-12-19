@@ -81,13 +81,13 @@
   <div id="bandIntro">
   <p class="small">Every phone plays the click. The leader starts and stops songs; the other phones follow.</p>
   <ol class="small steps">
-    <li>Type the same band code on every phone (once).</li>
+    <li>Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings.</li>
     <li>Leader taps Start band. Everyone else taps Join.</li>
   </ol>
   <label>Band code (the same on every phone)
     <input id="bandCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="for example: misty-toast-42">
   </label>
-  <p class="small">With internet, the phones link by themselves. No internet, or the screen says "loose"? Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings; the app links again by itself. With no internet, scan the codes.</p>
+  <p class="small">With a band code, the phones link by themselves (the hotspot shares the leader's internet). With no signal at all, scan the codes. No hotspot? All on the same room Wi‑Fi works almost as well. 4G or different Wi‑Fis also link, but the clicks are less together.</p>
   <div id="bandPick" class="row">
     <button id="lead" class="primary">Start band</button>
     <button id="follow">Join</button>
@@ -98,6 +98,7 @@
   <video id="cam" playsinline muted hidden></video>
   <button id="scan" class="wide" hidden>Scan code</button>
   <p id="bandError" class="error"></p>
+  <p id="bandDetails" class="small"></p>
   <button id="leave" class="wide danger" hidden>Leave band</button>
   <button id="bandClose" class="wide">Close</button>
 </dialog>

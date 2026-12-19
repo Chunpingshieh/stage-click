@@ -322,7 +322,7 @@ $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
 // ---- band: several phones play one click together (see band.js)
-const LOOSE_MS = 20;       // above this, players may hear the phones apart (20 ms: like standing 7 m apart)
+const LOOSE_MS = 6;        // above this, players hear the phones apart (hotspot: ±3 ms, same Wi-Fi: ±5 ms, different networks: ±10 ms or more)
 let sharedSong = "";
 // Leader: show the selected song on the followers' screens.
 function shareSong(s) {
@@ -378,6 +378,7 @@ function renderBand() {
 }
 
 function renderBandDialog(text) {
+  $("bandDetails").textContent = band.role ? details() : "";
   $("bandIntro").hidden = !!band.role;     // in a band: room for the QR code
   $("leave").hidden = !band.role;
   const relay = !settings.bandCode ? "No band code: scan the codes."
@@ -393,6 +394,20 @@ function renderBandDialog(text) {
   if (showQR && $("qr").dataset.code !== band.code) { drawQR($("qr"), band.code); $("qr").dataset.code = band.code; }
   $("scan").hidden = !band.role || (band.role === "follower" && band.linked);
   $("scan").textContent = isScanning() ? "Cancel scan" : "Scan code";
+}
+
+// Numbers to compare between phones when the clicks sound apart (for a screenshot).
+function details() {
+  const ms = (s) => (s * 1000).toFixed(1);
+  const parts = [`clock ${band.role === "follower" ? band.offset.toFixed(1) : "leader"} · ±${band.err === null ? "-" : band.err.toFixed(1)}`];
+  const c = player.ctx;
+  if (c) {
+    const ts = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
+    const m = player.maps;
+    parts.push(`audio ${c.state} ${c.sampleRate} · ${ts && ts.performanceTime > 0 ? "ts lag " + ms(c.currentTime - ts.contextTime) : "est"}`
+      + ` · out ${ms(c.outputLatency || 0)}/${ms(c.baseLatency || 0)} · spread ${m.length ? ms(Math.max(...m) - Math.min(...m)) : "-"}`);
+  }
+  return parts.join("\n");
 }
 
 function openBand() {
