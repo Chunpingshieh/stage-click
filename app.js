@@ -315,6 +315,7 @@ $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
 // ---- band: several phones play one click together (see band.js)
+const LOOSE_MS = 10;       // above this, players may hear the phones apart
 let sharedSong = "";
 // Leader: show the selected song on the followers' screens.
 function shareSong(s) {
@@ -352,12 +353,16 @@ function renderBand() {
     const peers = band.openPeers();
     const errs = peers.map((p) => p.err).filter((e) => e !== null);
     ok = peers.length > 0;
+    const worst = errs.length ? Math.ceil(Math.max(...errs)) : null;
     text = ok
-      ? `Leading · ${peers.length} phone${peers.length > 1 ? "s" : ""} linked` + (errs.length ? ` · ±${Math.ceil(Math.max(...errs))} ms` : "")
+      ? `Leading · ${peers.length} phone${peers.length > 1 ? "s" : ""} linked` + (worst !== null ? ` · ±${worst} ms` : "")
       : "Leading · no phones linked yet";
+    if (worst !== null && worst > LOOSE_MS) { ok = false; text += " · loose: use the hotspot"; }
   } else if (band.role === "follower") {
     ok = band.linked;
     text = ok ? `Following · in sync ±${band.err === null ? "…" : Math.ceil(band.err)} ms` : "Following · looking for the leader…";
+    if (ok && band.err !== null && band.err > LOOSE_MS) { ok = false; text = `Following · ±${Math.ceil(band.err)} ms · loose: join the leader's hotspot`; }
+    if (band.stuck) text = "Following · can't link: join the leader's hotspot";
   }
   bar.className = ok ? "ok" : "warn";
   bar.textContent = text;
@@ -368,7 +373,7 @@ function renderBandDialog(text) {
   $("bandIntro").hidden = !!band.role;     // in a band: room for the QR code
   $("leave").hidden = !band.role;
   const relay = !settings.bandCode ? "No band code: scan the codes."
-    : band.relayUp ? "Internet: phones link by themselves." : "No internet yet: scan the codes.";
+    : band.relayUp ? "Internet: phones link by themselves." : "No internet: join the leader's hotspot and scan the codes.";
   let help = "";
   if (band.role === "leader") help = band.code ? "Let that phone scan this code." : "No internet? Tap Scan code and scan a follower's code.";
   if (band.role === "follower" && !band.linked) {
