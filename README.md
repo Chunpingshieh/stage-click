@@ -33,7 +33,7 @@ The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms
 
 **Why the hotspot:** on it, the phones are about ±3 ms apart; all on the same room Wi‑Fi, about ±5 ms. On different networks (4G, or two Wi‑Fis) they also link, but at ±10 ms or more players can hear them apart, so the line says "loose" above ±6 ms. With no signal at all, each follower shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer.
 
-When the clicks sound apart, open Band on each phone and take a screenshot before you leave the band: the grey lines at the bottom show the clock and audio numbers.
+When the clicks sound apart, open Band on each phone and take a screenshot before you leave the band: the grey lines at the bottom show the clock and audio numbers. **Save log** (on the Band screen) shares a text file of what the phone did: links, starts, sound on and off, and those numbers every 5 s.
 
 How it works: the phones talk straight to each other (WebRTC). To open that link they swap a short code with their network addresses, through a free public MQTT broker (`relay.js`, only the code, never the clicks) or by QR code. A public STUN server tells each phone its internet address, so phones on different networks can find each other. A follower pings the leader 10 times a second to learn the time difference between the two phones (the ± is half the fastest round trip), and the leader sends one start time for each song.
 

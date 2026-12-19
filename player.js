@@ -54,11 +54,14 @@ export class Player {
   // The audio clock and performance.now() run apart a little, so keep measuring.
   // getOutputTimestamp says when a moment of the audio clock reaches the ear,
   // so phones with a different output delay still click together.
+  // A timestamp far from the rough estimate is wrong (it happens on some phones): use the estimate.
   measure() {
+    const est = this.ctx.currentTime - (performance.now() / 1000 + (this.ctx.outputLatency || this.ctx.baseLatency || 0));
     const ts = this.ctx.getOutputTimestamp && this.ctx.getOutputTimestamp();
-    return ts && ts.performanceTime > 0
-      ? ts.contextTime - ts.performanceTime / 1000
-      : this.ctx.currentTime - (performance.now() / 1000 + (this.ctx.outputLatency || this.ctx.baseLatency || 0));
+    if (!ts || !(ts.performanceTime > 0)) { this.gap = null; return est; }
+    const map = ts.contextTime - ts.performanceTime / 1000;
+    this.gap = map - est;
+    return Math.abs(this.gap) < 0.1 ? map : est;
   }
   readAudioClock() {
     if (!this.running) return;
