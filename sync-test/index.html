@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#111111">
+<title>Stage Click sync test</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  h1 { font-size: 24px; margin: 12px 0 4px; }
+  .small { color: var(--dim); font-size: 14px; }
+  #qr { display: block; width: 100%; max-width: 420px; margin: 8px auto; image-rendering: pixelated; background: #fff; border-radius: 8px; }
+  #cam { display: block; width: 100%; border-radius: 8px; margin: 8px 0; }
+  #step { font-size: 20px; margin: 12px 0 4px; }
+  #beat { font-size: 64px; text-align: center; font-variant-numeric: tabular-nums; margin: 8px 0; }
+  #beat.accent { color: var(--accent); }
+  #play.stop { background: var(--stop); border-color: var(--stop); }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 13px; background: var(--panel); border-radius: 8px; padding: 10px; -webkit-user-select: text; user-select: text; }
+  label.check { display: flex; gap: 10px; align-items: center; margin: 12px 0; }
+  label.check input { width: 22px; height: 22px; }
+  .row { display: flex; gap: 8px; } .row > * { flex: 1; }
+</style>
+</head>
+<body>
+<h1>Sync test</h1>
+<p class="small">Can two iPhones on a Personal Hotspot play one click together? Version <span id="version"></span></p>
+
+<section id="start">
+  <p>Leader: turn on Personal Hotspot. Follower: join the leader's hotspot Wi‑Fi. Then each phone picks its role.</p>
+  <button id="leader" class="wide primary">I'm the leader</button>
+  <button id="follower" class="wide">I'm a follower</button>
+  <label class="check"><input type="checkbox" id="realIp"> Show real IP (asks for the microphone). Try this only if the link fails without it.</label>
+</section>
+
+<section id="pair" hidden>
+  <p id="step"></p>
+  <canvas id="qr" hidden></canvas>
+  <video id="cam" playsinline muted hidden></video>
+  <button id="scan" class="wide primary">Scan code</button>
+  <div class="row">
+    <button id="copyCode">Copy code</button>
+    <button id="paste">Paste code</button>
+  </div>
+</section>
+
+<section id="linked" hidden>
+  <div id="beat">–</div>
+  <div id="leaderOnly" hidden>
+    <label class="check">bpm <input id="bpm" type="number" inputmode="numeric" min="30" max="300" value="120"></label>
+    <button id="play" class="wide primary">Start</button>
+  </div>
+  <button id="testSound" class="wide">Test sound</button>
+</section>
+
+<pre id="stats"></pre>
+<button id="copyResult" class="wide">Copy result</button>
+<pre id="log"></pre>
+
+<script src="lib/qrcode.js"></script>
+<script src="lib/jsQR.js"></script>
+<script type="module" src="test.js"></script>
+</body>
+</html>
