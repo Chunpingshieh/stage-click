@@ -197,7 +197,14 @@ function onHold(el, action) {
 }
 
 $("play").onclick = () => (player.playing ? stop() : play(0));
-$("bandBar").onclick = () => { if (!onStage()) openBand(); };
+$("bandBar").onclick = () => { if (player.ctx && !player.running) return; if (!onStage()) openBand(); };
+
+// The phone can turn the sound off by itself (another app, a call, the camera), and a
+// follower gets its Start from the leader, not from a tap. So any tap turns it back on.
+for (const type of ["touchend", "click"]) {
+  document.addEventListener(type, () => { if (player.ctx && !player.running) player.wake().catch(() => {}); }, true);
+}
+player.onState = () => render();
 $("prev").onclick = () => { current--; saveAll(); render(); };
 $("next").onclick = () => { current++; saveAll(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
@@ -315,7 +322,7 @@ $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
 // ---- band: several phones play one click together (see band.js)
-const LOOSE_MS = 10;       // above this, players may hear the phones apart
+const LOOSE_MS = 20;       // above this, players may hear the phones apart (20 ms: like standing 7 m apart)
 let sharedSong = "";
 // Leader: show the selected song on the followers' screens.
 function shareSong(s) {
@@ -364,6 +371,7 @@ function renderBand() {
     if (ok && band.err !== null && band.err > LOOSE_MS) { ok = false; text = `Following · ±${Math.ceil(band.err)} ms · loose: join the leader's hotspot`; }
     if (band.stuck) text = "Following · can't link: join the leader's hotspot";
   }
+  if (band.role && player.ctx && !player.running) { ok = false; text = "🔇 Sound is off: tap here"; }
   bar.className = ok ? "ok" : "warn";
   bar.textContent = text;
   if ($("band").open) renderBandDialog(text);
