@@ -51,4 +51,3 @@ A JSON file. `bpm` always means clicks per minute.
 | `app.js`, `index.html`, `style.css` | The screen. |
 | `sw.js` | Saves the app on the phone for offline use. Change `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
-| `sync-test/` | Test page, not part of the app: can two iPhones on a Personal Hotspot play the click in sync? Open `/stage-click/sync-test/`. |
