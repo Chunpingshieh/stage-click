@@ -32,9 +32,10 @@ try {
   const A = await cdp.tab(URL_, true), B = await cdp.tab(URL_, true);
   const code = "test-" + Math.random().toString(36).slice(2, 8);
   const example = JSON.stringify(await (await fetch(URL_ + "example-setlist.json")).json());
-  const settings = (bandCode) => `localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", countIn:1, volume:80, link:"", bandCode:${JSON.stringify(bandCode)}})); true`;
-  await A.eval(settings(code) + `; localStorage.setItem("sc.setlist", ${JSON.stringify(example)}); localStorage.setItem("sc.current", "0"); true`);
-  await B.eval(settings(code));
+  // set once in Settings: the band code and this phone's role
+  const settings = (bandCode, bandRole) => `localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", countIn:1, volume:80, link:"", bandCode:${JSON.stringify(bandCode)}, bandRole:${JSON.stringify(bandRole)}})); true`;
+  await A.eval(settings(code, "leader") + `; localStorage.setItem("sc.setlist", ${JSON.stringify(example)}); localStorage.setItem("sc.current", "0"); true`);
+  await B.eval(settings(code, "follower"));
   for (const t of [A, B]) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const C = window.AudioContext; window.__ctxs = []; window.AudioContext = class extends C { constructor(o) { super(o); window.__ctxs.push(this); } }; }` }, t.sessionId);
   await A.go(URL_); await B.go(URL_);
   const errs = (t) => t.eval(`document.getElementById("bandError")?.textContent || ""`);
@@ -42,18 +43,18 @@ try {
   const click = (t, id) => t.eval(`document.getElementById(${JSON.stringify(id)}).click(); true`);
   const shown = (t, id) => t.eval(`!document.getElementById(${JSON.stringify(id)}).hidden`);
   const playing = (t) => t.eval(`document.body.classList.contains("playing")`);
+  const bandOn = (t) => t.eval(`document.getElementById("bandBtn").classList.contains("on")`);
 
-  // ---- 1. link through the relay, by band code: one tap each, then the Band screen closes
-  await click(A, "bandBtn"); await click(A, "lead");
-  await click(B, "bandBtn"); await click(B, "follow");
-  check(!!(await until(async () => !(await B.eval(`document.getElementById("band").open`)), 3000)), "Join closes the Band screen");
+  // ---- 1. one tap on Band each: link through the relay, by band code
+  await click(A, "bandBtn"); await click(B, "bandBtn");
   const linked = await until(async () => (await bar(A)).includes("1 phone linked") && (await bar(B)).includes("in sync ±") && !(await bar(B)).includes("…"), 20000);
-  check(!!linked, "relay link", `leader "${await bar(A)}" · follower "${await bar(B)}" · errors "${await errs(A)}${await errs(B)}"`);
+  check(!!linked, "one tap on Band links", `leader "${await bar(A)}" · follower "${await bar(B)}"`);
+  check((await bandOn(A)) && (await bandOn(B)) && (await A.eval(`document.getElementById("bandBtn").textContent`)) === "Band ★", "Band button shows band mode on");
   check((await B.eval(`document.getElementById("title").textContent`)) === (await A.eval(`document.getElementById("title").textContent`)), "follower shows the leader's song", await B.eval(`document.getElementById("title").textContent`));
   check(await B.eval(`getComputedStyle(document.getElementById("play")).display === "none"`), "follower has no Start button");
-  await click(A, "bandBtn"); await click(B, "bandBtn");
+  await click(A, "bandBar"); await click(B, "bandBar");
   await sleep(300);
-  check(!(await shown(A, "qr")) && !(await shown(A, "scan")) && !(await shown(B, "qr")) && !(await shown(B, "scan")), "with internet: no QR code and no Scan button");
+  check((await A.eval(`document.getElementById("band").open`)) && !(await shown(A, "qr")) && !(await shown(A, "scan")) && !(await shown(B, "qr")) && !(await shown(B, "scan")), "the line opens the Band screen; with internet no QR code or Scan button");
   await click(A, "bandClose"); await click(B, "bandClose");
 
   // ---- 2. start and stop
@@ -78,54 +79,61 @@ try {
   check(!!backOn, "a tap turns the sound back on", await bar(B));
   await click(A, "play"); await sleep(400);
 
-  // ---- 3. the app opens again during a song: it rejoins by itself (no tap) and clicks along
+  // ---- 3. the app opens again during a song: band mode is off; one tap on Band and it clicks along
   await click(A, "play");
   await sleep(800);
   await B.go(URL_);
-  const rejoined = await until(async () => playing(B), 20000);
-  check(!!rejoined, "reopened follower rejoins by itself and plays mid-song", `follower "${await bar(B)}"`);
+  await sleep(1000);
+  check((await bar(B)) === "(hidden)" && !(await bandOn(B)), "reopened app starts with band mode off", await bar(B));
+  await click(B, "bandBtn");
+  const joined = await until(async () => playing(B), 20000);
+  check(!!joined, "Band tap during a song: follower plays mid-song", `follower "${await bar(B)}"`);
   await click(A, "play");
   const logB = await B.eval(`JSON.parse(localStorage.getItem("sc.log"))`);
   const has = (re) => logB.some((l) => re.test(l));
-  check(has(/rejoin as follower/) && has(/linked to the leader/) && has(/route \S+ → \S+/) && has(/start "/), "follower log has rejoin, link, route and start", logB.filter((l) => /rejoin|route|start|clock/.test(l)).slice(-4).join(" / "));
-  await A.go(URL_);
-  const leaderBack = await until(async () => (await bar(A)).includes("1 phone linked"), 20000);
-  check(!!leaderBack, "reopened leader rejoins by itself, follower links again", `leader "${await bar(A)}"`);
+  check(has(/linked to the leader/) && has(/route \S+ → \S+/) && has(/start "/), "follower log has link, route and start", logB.filter((l) => /route|start|clock/.test(l)).slice(-4).join(" / "));
 
-  // ---- 3b. Leave band: the phone stays out after the app opens again
-  await click(B, "bandBtn"); await click(B, "leave");
-  await B.go(URL_);
-  await sleep(1500);
-  check((await bar(B)) === "(hidden)" && !(await B.eval(`document.body.classList.contains("following")`)), "after Leave band, the reopened app is not in a band", await bar(B));
+  // ---- 3b. a second tap on Band turns band mode off
+  await click(B, "bandBtn");
+  await sleep(500);
+  check((await bar(B)) === "(hidden)" && !(await bandOn(B)) && !(await B.eval(`document.body.classList.contains("following")`)), "second Band tap turns band mode off", await bar(B));
 
-  // ---- 3c. no band code: the follower shows its QR code and the Scan button
-  await B.eval(settings("") + `; true`);
-  await B.go(URL_);
-  await click(B, "bandBtn"); await click(B, "follow");
-  const offlineBar = await until(async () => (await bar(B)).includes("no internet"), 10000);
-  check(!!offlineBar, "no band code: the line says to scan codes", await bar(B));
-  await click(B, "bandBar");
-  const qrUp = await until(async () => (await shown(B, "qr")) && (await shown(B, "scan")), 10000);
-  check(!!qrUp, "no internet: the Band screen shows the QR code and Scan button", await B.eval(`document.getElementById("bandState").textContent`));
-  await click(B, "leave"); await click(B, "bandClose");
+  // ---- 3c. Stage turns band mode off
+  await click(B, "bandBtn");
+  await until(async () => (await bar(B)).includes("in sync ±"), 20000);
+  await B.eval(`document.querySelector('.modes [data-mode="stage"]').click(); true`);
+  await sleep(500);
+  check((await bar(B)) === "(hidden)" && !(await bandOn(B)), "Stage turns band mode off", await bar(B));
+  await B.eval(`document.querySelector('.modes [data-mode="practice"]').click(); true`);
 
-  // ---- 3d. band code but no internet: after 6 s the line says to scan codes
-  await B.eval(settings(code) + `; true`);
+  // ---- 3d. no role set yet: Band opens Settings
+  await B.eval(settings(code, "") + `; true`);
   await B.go(URL_);
+  await click(B, "bandBtn");
+  await sleep(300);
+  check((await B.eval(`document.getElementById("settings").open`)) && !(await bandOn(B)), "Band with no role opens Settings");
+  await B.eval(`document.querySelector('#bandRole [data-role="follower"]').click(); true`);
+  check((await B.eval(`JSON.parse(localStorage.getItem("sc.settings")).bandRole`)) === "follower", "the role is saved from Settings");
+  await click(B, "settingsClose");
+
+  // ---- 3e. no internet: after 6 s the line says to scan codes, and the Band screen shows the QR code
   await cdp.send("Network.enable", {}, B.sessionId);
   await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, B.sessionId);
-  await click(B, "bandBtn"); await click(B, "follow");
+  await click(B, "bandBtn");
   await sleep(3000);
   const early = await bar(B);
   const cut = await until(async () => (await bar(B)).includes("no internet"), 10000);
   check(!early.includes("no internet") && !!cut, "no internet for 6 s: the line says to scan codes", `${early} → ${await bar(B)}`);
+  await click(B, "bandBar");
+  const qrUp = await until(async () => (await shown(B, "qr")) && (await shown(B, "scan")), 10000);
+  check(!!qrUp, "no internet: the Band screen shows the QR code and Scan button", await B.eval(`document.getElementById("bandState").textContent`));
   await cdp.send("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, B.sessionId);
   const back = await until(async () => (await bar(B)).includes("in sync ±"), 25000);
-  check(!!back, "internet back: links by itself", await bar(B));
-  await click(B, "bandBtn"); await click(B, "leave"); await click(B, "bandClose");
+  check(!!back && !(await shown(B, "qr")), "internet back: links by itself, QR code gone", await bar(B));
+  await click(B, "bandClose");
+  await click(B, "bandBtn"); await click(A, "bandBtn");
 
   // ---- 4. timing: the same click lands at the same moment on both tabs
-  await A.eval(`document.getElementById("leave").click(); true`);
   const imp = `const { Band } = await import("/band.js"); const { Player } = await import("/player.js");`;
   const code2 = code + "-t";
   await A.eval(`(async () => { ${imp} window.b = new Band(); window.p = new Player(); await p.init(); await b.lead(${JSON.stringify(code2)}); return true; })()`);
