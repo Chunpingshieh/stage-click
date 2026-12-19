@@ -70,6 +70,19 @@
   <button id="load" class="wide">Load set list file</button>
   <button id="save" class="wide">Save / share set list file</button>
   <button id="example" class="wide">Load the example set list</button>
+  <div id="bandSetup">
+    <h3>Band</h3>
+    <label>Band code (the same on every phone)
+      <input id="bandCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="for example: misty-toast-42">
+    </label>
+    <label>This phone</label>
+    <div id="bandRole" class="seg">
+      <button data-role="leader">Leader</button>
+      <button data-role="follower">Follower</button>
+    </div>
+    <p class="small">Every phone plays the click; the leader starts and stops songs. Everyone joins the same Wi‑Fi (the room's, or the leader's Personal Hotspot when there is none), then taps Band in Practice.</p>
+    <button id="saveLog" class="wide">Save log (for testing)</button>
+  </div>
   <p id="offline"></p>
   <p id="versions" class="small"></p>
   <button id="updateApp" class="wide">Update app</button>
@@ -78,29 +91,12 @@
 
 <dialog id="band">
   <h2>Band</h2>
-  <div id="bandIntro">
-  <p class="small">Every phone plays the click. The leader starts and stops songs; the other phones follow.</p>
-  <ol class="small steps">
-    <li>Everyone joins the same Wi‑Fi: the room's Wi‑Fi, or the leader's Personal Hotspot when there is none.</li>
-    <li>Leader taps Start band. Everyone else taps Join.</li>
-  </ol>
-  <label>Band code (the same on every phone)
-    <input id="bandCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="for example: misty-toast-42">
-  </label>
-  <p class="small">Set up once: the phone stays in the band until you tap Leave band. Next time you open the app, it links by itself; tap anywhere to turn the sound on. With no internet at all, the phones link by scanning QR codes.</p>
-  <div id="bandPick" class="row">
-    <button id="lead" class="primary">Start band</button>
-    <button id="follow">Join</button>
-  </div>
-  </div>
   <p id="bandState"></p>
   <canvas id="qr" hidden></canvas>
   <video id="cam" playsinline muted hidden></video>
   <button id="scan" class="wide" hidden>Scan code</button>
   <p id="bandError" class="error"></p>
   <p id="bandDetails" class="small"></p>
-  <button id="saveLog" class="wide">Save log (for testing)</button>
-  <button id="leave" class="wide danger" hidden>Leave band</button>
   <button id="bandClose" class="wide">Close</button>
 </dialog>
 

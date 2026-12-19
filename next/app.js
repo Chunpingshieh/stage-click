@@ -198,12 +198,11 @@ function onHold(el, action) {
 }
 
 $("play").onclick = () => (player.playing ? stop() : play(0));
-// The bar opens the Band screen. On stage only while not linked (to scan codes), so a stray hit does nothing.
-$("bandBar").onclick = () => { if (soundOff()) return; if (!onStage() || !band.linked) openBand(); };
+// The line under the top bar opens the Band screen: the link details, and the QR codes with no internet.
+$("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
-// The sound is off when the phone rejoined the band by itself (sound needs a tap) or
-// turned it off (another app, a call, the camera). A follower gets its Start from the
-// leader, not from a tap. So any tap turns it on.
+// The phone can turn the sound off by itself (another app, a call, the camera), and a
+// follower gets its Start from the leader, not from a tap. So any tap turns it back on.
 const soundOff = () => !!band.role && !!player.ctx && !player.running;
 for (const type of ["touchend", "click"]) {
   document.addEventListener(type, () => {
@@ -219,7 +218,8 @@ $("prev").onclick = () => { current--; saveAll(); render(); };
 $("next").onclick = () => { current++; saveAll(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
 player.setVolume(settings.volume / 100);
-const setMode = (mode) => { settings.mode = mode; saveAll(); render(); };
+// Band mode is for practice only: on stage the click comes from the PA. Stage turns it off.
+const setMode = (mode) => { settings.mode = mode; saveAll(); if (mode === "stage" && band.role) leaveBand(); render(); };
 for (const b of document.querySelectorAll(".modes button")) b.onclick = () => setMode(b.dataset.mode);
 onHold($("toPractice"), () => setMode("practice"));
 
@@ -276,6 +276,8 @@ $("emptyExample").onclick = loadExample;
 async function openSettings() {
   $("countIn").value = String(settings.countIn);
   $("link").value = settings.link;
+  $("bandCode").value = settings.bandCode;
+  renderRole();
   $("settings").showModal();
   document.activeElement.blur();   // open with nothing selected
   const keys = "caches" in window ? (await caches.keys()).filter((k) => k.startsWith(FAMILY)) : [];
@@ -391,6 +393,7 @@ function renderBand() {
   bar.hidden = !band.role;
   document.body.classList.toggle("following", following());
   $("bandBtn").textContent = band.role === "leader" ? "Band ★" : band.role ? "Band ●" : "Band";
+  $("bandBtn").classList.toggle("on", !!band.role);
   let text = "", ok = false;
   if (band.role === "leader") {
     const peers = band.openPeers();
@@ -416,8 +419,6 @@ function renderBand() {
 
 function renderBandDialog(text) {
   $("bandDetails").textContent = band.role ? details() : "";
-  $("bandIntro").hidden = !!band.role;
-  $("leave").hidden = !band.role;
   // QR codes only when there is no internet: with internet the phones link by themselves.
   const scanning = !!band.role && band.offline && !(band.role === "follower" && band.linked);
   let help = "";
@@ -447,34 +448,52 @@ function details() {
 }
 
 function openBand() {
-  $("bandCode").value = settings.bandCode;
   $("bandError").textContent = "";
   $("band").showModal();
   document.activeElement.blur();
   render();
 }
 
-// Start band / Join: the phone remembers its role and rejoins by itself each time the app opens, until Leave band.
-async function joinBand(role) {
-  // audio needs a tap to start, so turn it on now
-  try { await player.init(); } catch (e) { $("bandError").textContent = "Could not start audio: " + e.message; return; }
-  settings.bandRole = role; saveAll();
-  $("band").close();          // the line under the top bar shows the link
-  await startBand();
-}
-async function startBand() {
+// The Band button: one tap turns band mode on (and the sound, since it is a tap), the next tap turns it off.
+// The band code and this phone's role are set once in Settings.
+async function toggleBand() {
+  if (band.role) return leaveBand();
+  if (!settings.bandCode || !settings.bandRole) {
+    openSettings();
+    $("bandSetup").scrollIntoView();
+    toast("Set the band code and this phone's role first");
+    return;
+  }
+  try { await player.init(); } catch (e) { toast("Could not start audio: " + e.message); return; }
   player.stop();
   leaderSong = null; lastStart = null; sharedSong = ""; waitingStart = null;
   keepAwake(true);
   if (settings.bandRole === "leader") await band.lead(settings.bandCode);
   else await band.follow(settings.bandCode);
 }
+function leaveBand() {
+  waitingStart = null;
+  stopScan();
+  if (following()) player.stop();
+  band.leave();
+  leaderSong = null; lastStart = null;
+  keepAwake(player.playing);
+  if ($("band").open) $("band").close();
+  render();
+}
 
-$("bandBtn").onclick = openBand;
+function renderRole() {
+  for (const b of $("bandRole").children) b.classList.toggle("on", b.dataset.role === settings.bandRole);
+}
+$("bandBtn").onclick = toggleBand;
 $("bandClose").onclick = () => { stopScan(); $("band").close(); };
-$("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); render(); };
-$("lead").onclick = () => joinBand("leader");
-$("follow").onclick = () => joinBand("follower");
+$("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); };
+for (const b of $("bandRole").children) {
+  b.onclick = () => {
+    if (band.role && band.role !== b.dataset.role) leaveBand();   // a new role takes effect on the next Band tap
+    settings.bandRole = b.dataset.role; saveAll(); renderRole();
+  };
+}
 $("saveLog").onclick = async () => {
   const d = new Date(), pad = (n) => String(n).padStart(2, "0");
   const name = `stage-click-log-${band.role || "solo"}-${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
@@ -484,16 +503,6 @@ $("saveLog").onclick = async () => {
   } catch (e) { if (e.name === "AbortError") return; }
   const a = document.createElement("a");
   a.href = URL.createObjectURL(file); a.download = name; a.click();
-};
-$("leave").onclick = () => {
-  waitingStart = null;
-  stopScan();
-  if (following()) player.stop();
-  band.leave();
-  settings.bandRole = ""; saveAll();
-  leaderSong = null; lastStart = null;
-  keepAwake(player.playing);
-  render();
 };
 $("scan").onclick = async () => {
   if (isScanning()) { stopScan(); return; }
@@ -552,5 +561,3 @@ $("add").onclick = () => {
 
 render();
 requestAnimationFrame(frame);
-// In a band when the app last closed: rejoin by itself. The sound stays off until the first tap.
-if (settings.bandRole) { log(`rejoin as ${settings.bandRole}`); player.create(); startBand(); }

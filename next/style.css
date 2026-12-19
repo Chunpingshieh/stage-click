@@ -28,9 +28,9 @@ button.primary { background: var(--go); border-color: var(--go); }
 button.danger { color: #ff7b6b; }
 
 header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
-.modes { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
-.modes button { flex: 1; border: 0; background: none; min-height: 40px; }
-.modes button.on { background: #3a3a3a; }
+.modes, .seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
+.modes button, .seg button { flex: 1; border: 0; background: none; min-height: 40px; }
+.modes button.on, .seg button.on { background: #3a3a3a; }
 #settingsBtn { width: 48px; font-size: 22px; padding: 0; }
 #bandBtn { padding: 0 12px; }
 
@@ -110,6 +110,10 @@ dialog input, dialog select {
 }
 
 /* Band */
+#bandBtn.on { background: var(--go); border-color: var(--go); font-weight: 700; }
+#bandSetup { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
+#bandSetup h3 { margin: 8px 0 0; }
+#bandSetup .seg { background: var(--bg); border: 1px solid var(--line); }
 #bandBar { text-align: center; color: var(--dim); font-size: 15px; padding: 2px 0 6px; }
 #bandBar.ok { color: #6fd39a; }
 #bandBar.warn { color: var(--accent); }
