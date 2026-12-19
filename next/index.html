@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Stage Click">
+<meta name="theme-color" content="#111111">
+<title>Stage Click</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="modes practice-only" role="tablist">
+    <button data-mode="stage">Stage</button>
+    <button data-mode="practice">Practice</button>
+  </div>
+  <button id="bandBtn" class="practice-only">Band</button>
+  <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
+  <button id="toPractice" class="stage-only hold">Practice (hold)</button>
+</header>
+<div id="bandBar" hidden></div>
+
+<main>
+  <section id="now">
+    <div id="pos"></div>
+    <h1 id="title"></h1>
+    <div id="info"></div>
+    <div id="dots"></div>
+    <button id="play" class="leader-only">Start</button>
+    <div class="row leader-only">
+      <button id="prev">◀ Prev</button>
+      <button id="edit" class="practice-only">Edit</button>
+      <button id="next">Next ▶</button>
+    </div>
+    <div id="upnext" class="stage-only leader-only"><div id="next1"></div><div id="next2"></div></div>
+    <label class="vol practice-only">Volume <input type="range" id="vol" min="0" max="100"></label>
+  </section>
+
+  <section id="sections" class="practice-only leader-only"></section>
+
+  <ol id="list" class="practice-only leader-only"></ol>
+  <button id="update" class="practice-only leader-only wide">⟳ Update set list from link</button>
+  <button id="add" class="practice-only leader-only wide">+ Add steady song</button>
+
+  <div id="empty" class="leader-only" hidden>
+    <p>No set list yet.</p>
+    <button id="emptyLink" class="wide">Set list link…</button>
+    <button id="emptyLoad" class="wide">Load set list file</button>
+    <button id="emptyExample" class="wide">Try the example set list</button>
+  </div>
+</main>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <label>Count-in for songs without their own
+    <select id="countIn">
+      <option value="0">None</option>
+      <option value="1">1 bar</option>
+      <option value="2">2 bars</option>
+    </select>
+  </label>
+  <label>Set list link (used by Update)
+    <input id="link" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…/setlist.json">
+  </label>
+  <button id="load" class="wide">Load set list file</button>
+  <button id="save" class="wide">Save / share set list file</button>
+  <button id="example" class="wide">Load the example set list</button>
+  <p id="offline"></p>
+  <p id="versions" class="small"></p>
+  <button id="updateApp" class="wide">Update app</button>
+  <button id="settingsClose" class="wide">Close</button>
+</dialog>
+
+<dialog id="band">
+  <h2>Band</h2>
+  <div id="bandIntro">
+  <p class="small">Every phone plays the click. The leader starts and stops songs; the other phones follow.</p>
+  <ol class="small steps">
+    <li>Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings.</li>
+    <li>Leader taps Lead. Everyone else taps Follow.</li>
+  </ol>
+  <label>Band code (the same on every phone)
+    <input id="bandCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="for example: misty-toast-42">
+  </label>
+  <p class="small">With internet, phones with the same band code link by themselves. With no internet, scan the codes below.</p>
+  <div id="bandPick" class="row">
+    <button id="lead" class="primary">Lead</button>
+    <button id="follow">Follow</button>
+  </div>
+  </div>
+  <p id="bandState"></p>
+  <canvas id="qr" hidden></canvas>
+  <video id="cam" playsinline muted hidden></video>
+  <button id="scan" class="wide" hidden>Scan code</button>
+  <p id="bandError" class="error"></p>
+  <button id="leave" class="wide danger" hidden>Leave band</button>
+  <button id="bandClose" class="wide">Close</button>
+</dialog>
+
+<dialog id="editor">
+  <h2 id="edTitle">Edit song</h2>
+  <label>Name <input id="edName" autocomplete="off"></label>
+  <div id="edSteady">
+    <label>bpm <input id="edBpm" type="number" inputmode="decimal" min="20" max="600" step="1"></label>
+    <label>Beats per bar <input id="edBeats" type="number" inputmode="numeric" min="1" max="32" step="1"></label>
+  </div>
+  <p id="edMapNote" class="small">This song has a tempo map. Change its bpm map in the set list file.</p>
+  <div class="row">
+    <button id="edUp">Move up</button>
+    <button id="edDown">Move down</button>
+  </div>
+  <button id="edDelete" class="wide danger">Delete song</button>
+  <p id="edError" class="error"></p>
+  <div class="row">
+    <button id="edCancel">Cancel</button>
+    <button id="edSave" class="primary">Save</button>
+  </div>
+</dialog>
+
+<input type="file" id="file" hidden>
+<div id="toast" hidden></div>
+<script src="lib/qrcode.js"></script>
+<script src="lib/jsQR.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

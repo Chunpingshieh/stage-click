@@ -1,0 +1,121 @@
+:root {
+  --bg: #111;
+  --panel: #1d1d1d;
+  --line: #333;
+  --text: #f2f2f2;
+  --dim: #9a9a9a;
+  --go: #1f9d55;
+  --stop: #c0392b;
+  --accent: #f0a020;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body {
+  font: 17px/1.4 -apple-system, system-ui, "PingFang TC", sans-serif;
+  padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom);
+  -webkit-user-select: none; user-select: none;
+}
+button, select, input { font: inherit; color: inherit; }
+button {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+  padding: 12px 14px; min-height: 48px; cursor: pointer;
+}
+button:disabled { opacity: 0.35; }
+button.wide { display: block; width: 100%; margin: 8px 0; }
+button.primary { background: var(--go); border-color: var(--go); }
+button.danger { color: #ff7b6b; }
+
+header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
+.modes { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
+.modes button { flex: 1; border: 0; background: none; min-height: 40px; }
+.modes button.on { background: #3a3a3a; }
+#settingsBtn { width: 48px; font-size: 22px; padding: 0; }
+#bandBtn { padding: 0 12px; }
+
+#now { text-align: center; padding: 8px 0 4px; }
+#pos { color: var(--dim); }
+#title { font-size: 34px; margin: 2px 0; word-break: break-word; }
+#info { color: var(--dim); min-height: 1.4em; }
+#dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: 30px; margin: 10px 0; }
+#dots i { width: 22px; height: 22px; border-radius: 50%; background: #2c2c2c; }
+#dots i.accent { outline: 2px solid #555; }
+#dots i.on { background: var(--text); }
+#dots i.on.accent { background: var(--accent); }
+#dots.countin i.on { background: #6cb4ff; }
+
+#play {
+  width: 100%; min-height: 110px; font-size: 34px; font-weight: 700;
+  background: var(--go); border-color: var(--go); border-radius: 18px;
+}
+#play.stop { background: var(--stop); border-color: var(--stop); }
+.row { display: flex; gap: 8px; margin: 10px 0; }
+.row button { flex: 1; }
+.vol { display: flex; align-items: center; gap: 12px; color: var(--dim); margin: 6px 0 10px; }
+.vol input { flex: 1; height: 36px; }
+
+#sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 6px 0 14px; }
+#sections button { text-align: left; }
+#sections small { display: block; color: var(--dim); }
+
+#list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+#list li {
+  display: flex; gap: 10px; align-items: baseline; padding: 13px 6px;
+  border-bottom: 1px solid var(--line);
+}
+#list li .n { color: var(--dim); width: 1.6em; text-align: right; }
+#list li .name { flex: 1; }
+#list li .meta { color: var(--dim); font-size: 15px; }
+#list li.on { background: #262626; }
+#list li.on .name { color: var(--accent); font-weight: 600; }
+body.playing #list li { opacity: 0.5; }
+body.playing #list li.on { opacity: 1; }
+
+body:not(.practice) .practice-only { display: none !important; }
+body.practice .stage-only { display: none !important; }
+
+/* Hold buttons: a bar fills while the finger stays on (1 s, same as HOLD_MS in app.js). */
+.hold { position: relative; overflow: hidden; -webkit-touch-callout: none; }
+.hold::after { content: ""; position: absolute; inset: 0 100% 0 0; background: rgba(255, 255, 255, 0.35); pointer-events: none; }
+.hold.holding::after { right: 0; transition: right 1s linear; }
+
+/* Stage: one screen, no scrolling, a huge Start/Stop for a knuckle. */
+body:not(.practice) { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+body:not(.practice) main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body:not(.practice) #now { flex: 1; display: flex; flex-direction: column; }
+body:not(.practice) #play { flex: 1; min-height: 40vh; font-size: 56px; }
+body:not(.practice) .hold { touch-action: none; }
+#toPractice { margin-left: auto; min-height: 36px; padding: 6px 12px; font-size: 14px; color: var(--dim); }
+#upnext { color: var(--dim); text-align: left; padding: 0 4px 6px; }
+#upnext div { min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+dialog {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  border-radius: 16px; width: min(92vw, 420px); padding: 18px;
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+dialog h2 { margin: 0 0 12px; }
+dialog label { display: block; margin: 10px 0; color: var(--dim); }
+dialog input, dialog select {
+  display: block; width: 100%; margin-top: 4px; padding: 10px; min-height: 44px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+}
+.small { color: var(--dim); font-size: 14px; }
+.error { color: #ff7b6b; min-height: 1em; }
+#empty { text-align: center; padding: 20px 0; color: var(--dim); }
+#toast {
+  position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
+  background: #333; padding: 12px 14px; border-radius: 12px; white-space: pre-wrap;
+}
+
+/* Band */
+#bandBar { text-align: center; color: var(--dim); font-size: 15px; padding: 2px 0 6px; }
+#bandBar.ok { color: #6fd39a; }
+#bandBar.warn { color: var(--accent); }
+.steps { padding-left: 20px; margin: 6px 0; }
+#qr { display: block; width: 100%; max-width: 320px; margin: 8px auto; image-rendering: pixelated; background: #fff; border-radius: 8px; }
+#cam { display: block; width: 100%; border-radius: 8px; margin: 8px 0; }
+/* A follower plays what the leader starts: no song controls. */
+body.following .leader-only { display: none !important; }
+#bandState { white-space: pre-line; }
