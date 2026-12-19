@@ -22,16 +22,18 @@ Edits made on the phone stay on that phone until the next update from the link.
 
 Each player uses their own phone and wired earphones. The leader's phone starts and stops songs; the other phones (followers) play the same click at the same moment. Followers need no set list: the leader's phone sends each song.
 
-Once: type the same band code on every phone (Practice → Band), and join the leader's Personal Hotspot once on every phone, so it remembers it.
+Set up once, on every phone: Practice → Band, type the same band code, then the leader taps **Start band** and everyone else taps **Join**. The phone stays in the band until you tap **Leave band**.
 
 At each practice:
 
-1. Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings. A phone picks a saved room Wi‑Fi over the hotspot, so check it is on the hotspot.
-2. Leader taps **Start band**. Everyone else taps **Join**. The phones link by themselves: the hotspot shares the leader's internet.
+1. Everyone joins the same Wi‑Fi: the room's Wi‑Fi, or the leader's Personal Hotspot when there is none.
+2. Open the app and tap anywhere to turn the sound on. The phones link by themselves.
 
-The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms" or "Following · in sync ±2 ms". Keep the app open and the screen on (the app keeps it awake). If the line says "Sound is off: tap here", tap it: the phone turned the sound off (a call, another app), and only a tap turns it back on. A follower that loses the link keeps clicking and links again by itself; a follower that joins during a song joins in.
+The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms" or "Following · in sync ±2 ms". Keep the app open and the screen on (the app keeps it awake). If the line says "Sound is off: tap anywhere", tap: the phone turned the sound off (the app just opened, a call, another app), and only a tap turns it back on. A follower that loses the link keeps clicking and links again by itself; a follower that joins during a song joins in.
 
-**Why the hotspot:** on it, the phones are about ±3 ms apart; all on the same room Wi‑Fi, about ±5 ms. On different networks (4G, or two Wi‑Fis) they also link, but at ±10 ms or more players can hear them apart, so the line says "loose" above ±6 ms. With no signal at all, each follower shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer.
+**Why the same Wi‑Fi:** on the leader's hotspot the phones are about ±3 ms apart; on the same room Wi‑Fi, about ±5 ms. On different networks (4G, or two Wi‑Fis) they also link, but at ±10 ms or more players can hear them apart, so the line says "loose" above ±6 ms. The hotspot shares the leader's internet, so the band code still works there.
+
+**No internet at all:** after 6 s the line says "no internet: tap here to scan codes". Each follower then shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer. With internet, no QR codes show.
 
 When the clicks sound apart, open Band on each phone and take a screenshot before you leave the band: the grey lines at the bottom show the clock and audio numbers. **Save log** (on the Band screen) shares a text file of what the phone did: links, starts, sound on and off, and those numbers every 5 s.
 
@@ -73,3 +75,4 @@ A JSON file. `bpm` always means clicks per minute.
 | `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
 | `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
+| `test/` | Band test on this PC: two headless Chrome tabs link and play (`node test/bandtest.mjs`). Not part of the app. |

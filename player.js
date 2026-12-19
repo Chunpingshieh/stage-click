@@ -16,27 +16,32 @@ export class Player {
   shown = null;           // the click heard last
   maps = [];              // last readings of "audio clock − performance clock", s
   onState = null;         // runs when the sound turns on or off
+  log = () => {};         // the app sets this: one line of what happened
 
   get running() { return !!this.ctx && this.ctx.state === "running"; }
 
-  // Call from a tap: browsers only allow audio after a user gesture.
+  // Makes the sound ready, still off. Works without a tap (a phone that rejoins the band by itself).
+  create() {
+    if (this.ctx) return;
+    // iPhone: play even when the side switch is on silent (Safari 16.4+)
+    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    this.ctx = new AudioContext({ latencyHint: "interactive" });
+    this.gain = this.ctx.createGain();
+    this.gain.connect(this.ctx.destination);
+    this.setVolume(this.volume);
+    // the audio clock jumps when the sound stops and starts again: measure it anew
+    this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
+    setInterval(() => this.readAudioClock(), 100);
+    const load = async (name) => {
+      const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
+      return this.ctx.decodeAudioData(data);
+    };
+    this.loading = Promise.all([load("accent"), load("normal")]).then(([a, n]) => { this.buffers.accent = a; this.buffers.normal = n; });
+  }
+
+  // Call from a tap: browsers only turn the sound on after a user gesture.
   async init() {
-    if (!this.ctx) {
-      // iPhone: play even when the side switch is on silent (Safari 16.4+)
-      if (navigator.audioSession) navigator.audioSession.type = "playback";
-      this.ctx = new AudioContext({ latencyHint: "interactive" });
-      this.gain = this.ctx.createGain();
-      this.gain.connect(this.ctx.destination);
-      this.setVolume(this.volume);
-      // the audio clock jumps when the sound stops and starts again: measure it anew
-      this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
-      setInterval(() => this.readAudioClock(), 100);
-      const load = async (name) => {
-        const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
-        return this.ctx.decodeAudioData(data);
-      };
-      this.loading = Promise.all([load("accent"), load("normal")]).then(([a, n]) => { this.buffers.accent = a; this.buffers.normal = n; });
-    }
+    this.create();
     const woken = this.wake();    // before any wait, while the tap still counts
     await this.loading;
     await woken;
@@ -89,6 +94,7 @@ export class Player {
     this.onEnd = onEnd;
     this.at = at;
     this.t0 = this.ctx.currentTime + 0.15;
+    this.t0Set = false;
     this.next = clicks.next();
     this.endAt = null;
     this.timer = setInterval(() => this.schedule(), TICK);
@@ -97,7 +103,12 @@ export class Player {
 
   schedule() {
     const now = this.ctx.currentTime;
-    if (this.at) this.t0 = this.audioTime(this.at());
+    if (this.at) {
+      // The first click moves when the band clock or the audio clock jumps. Log it: it shows why phones sound apart.
+      const t0 = this.audioTime(this.at());
+      if (this.running && this.t0Set && Math.abs(t0 - this.t0) > 0.005) this.log(`click time jumped ${((t0 - this.t0) * 1000).toFixed(1)} ms`);
+      this.t0 = t0; this.t0Set = this.running;
+    }
     while (!this.next.done && this.t0 + this.next.value.t < now + AHEAD) {
       const click = this.next.value, at = this.t0 + click.t;
       if (at < now - 0.03) {

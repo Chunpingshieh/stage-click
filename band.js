@@ -5,8 +5,8 @@
 //   cross networks (room Wi-Fi, 4G) with the help of a public STUN server.
 //   No server carries the clicks.
 // - To open a link, the phones swap a short code. With internet, the relay passes it
-//   (no taps). With no internet, the leader scans the follower's QR code and the
-//   follower scans the leader's answer. Both ways run at the same time.
+//   (no taps). With no internet for 6 s (or no band code), the leader scans the
+//   follower's QR code and the follower scans the leader's answer.
 // - Clock: a follower pings the leader 10 times a second to learn
 //   "leader clock − my clock". Times sent between phones are on the leader's clock.
 
@@ -83,6 +83,7 @@ async function topicFor(code) {
 export class Band {
   role = null;            // "leader", "follower" or null
   relayUp = false;        // the relay is reachable (internet)
+  offline = false;        // no internet for 6 s, or no band code: link by scanning codes
   code = "";              // my code to show as a QR: follower = offer, leader = last answer
   onChange = () => {};    // something on the band screen changed
   onMessage = () => {};   // follower: a message from the leader
@@ -110,18 +111,30 @@ export class Band {
   get linked() { return this.role === "follower" ? !!(this.dc && this.dc.readyState === "open") : this.openPeers().length > 0; }
 
   async startRelay(bandCode) {
-    if (!bandCode) return;
+    if (!bandCode) { this.offline = true; return; }
     const topic = await topicFor(bandCode);
     if (!this.role) return;
+    this.waitForRelay();
     this.relay = new Relay(topic, (text) => {
       let m; try { m = JSON.parse(text); } catch { return; }
       this.onRelay(m);
     }, (up) => {
       if (up !== this.relayUp) this.log(up ? "relay up" : "relay down");
       this.relayUp = up;
-      if (up) this.onRelayUp();
+      if (up) { this.offline = false; clearTimeout(this.offlineTimer); this.onRelayUp(); } else this.waitForRelay();
       this.onChange();
     });
+  }
+
+  // No relay for 6 s: the phones need the QR codes.
+  waitForRelay() {
+    clearTimeout(this.offlineTimer);
+    this.offlineTimer = setTimeout(() => {
+      if (this.relayUp || !this.role) return;
+      this.log("no internet: link by scanning codes");
+      this.offline = true;
+      this.onChange();
+    }, 6000);
   }
 
   leave() {
@@ -134,8 +147,8 @@ export class Band {
     if (this.pc) this.pc.close();
     clearInterval(this.pingTimer); clearTimeout(this.retry);
     if (this.relay) this.relay.close();
-    this.relay = null; this.relayUp = false;
-    clearTimeout(this.slowTimer);
+    this.relay = null; this.relayUp = false; this.offline = false;
+    clearTimeout(this.slowTimer); clearTimeout(this.offlineTimer);
     this.role = null; this.pc = this.dc = null; this.code = ""; this.err = null; this.offerAt = 0;
     this.onChange();
   }
@@ -294,8 +307,10 @@ export class Band {
     this.pings.push({ at: t3, rtt: t3 - t1, off: t2 - (t1 + t3) / 2 });
     if (this.pings.length > 100) this.pings.shift();      // the last 10 s
     const best = [...this.pings].sort((a, b) => a.rtt - b.rtt).slice(0, Math.max(3, this.pings.length >> 2));
+    const before = this.offset;
     this.offset = median(best.map((p) => p.off));
     const first = this.err === null;
+    if (!first && Math.abs(this.offset - before) > 5) this.log(`clock jumped ${(this.offset - before).toFixed(1)} ms`);
     this.err = Math.round(best[0].rtt / 2 * 10) / 10;
     if (first) { this.log(`clock: offset ${this.offset.toFixed(1)} ms ±${this.err}`); this.onChange(); }
   }
