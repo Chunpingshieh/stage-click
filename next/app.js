@@ -168,6 +168,7 @@ async function play(from = 0) {
     // (also with no follower yet: one that links during the song joins in)
     const at = band.now() + 400;
     lastStart = { k: "start", song: s, from, countInBars, at };
+    log(`start "${s.name}" from part ${from} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
     band.send(lastStart);
     player.start(clicks(s, { from, countInBars }), ended, () => at);
   } else {
@@ -178,7 +179,7 @@ async function play(from = 0) {
 }
 function stop() {
   player.stop();
-  if (band.role === "leader") { lastStart = null; band.send({ k: "stop" }); }
+  if (band.role === "leader") { log("stop"); lastStart = null; band.send({ k: "stop" }); }
   keepAwake(!!band.role);
   render();
 }
@@ -202,9 +203,9 @@ $("bandBar").onclick = () => { if (player.ctx && !player.running) return; if (!o
 // The phone can turn the sound off by itself (another app, a call, the camera), and a
 // follower gets its Start from the leader, not from a tap. So any tap turns it back on.
 for (const type of ["touchend", "click"]) {
-  document.addEventListener(type, () => { if (player.ctx && !player.running) player.wake().catch(() => {}); }, true);
+  document.addEventListener(type, () => { if (player.ctx && !player.running) { log("tap: turn sound on"); player.wake().catch(() => {}); } }, true);
 }
-player.onState = () => render();
+player.onState = () => { log(`sound ${player.ctx.state}`); render(); };
 $("prev").onclick = () => { current--; saveAll(); render(); };
 $("next").onclick = () => { current++; saveAll(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
@@ -322,6 +323,18 @@ $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
 // ---- band: several phones play one click together (see band.js)
+// ---- log: what happened, kept on the phone (last 2000 lines). Save log shares it as a text file.
+let logLines = [];
+try { logLines = JSON.parse(localStorage.getItem("sc.log")) || []; } catch {}
+function log(text) {
+  const d = new Date();
+  logLines.push(`${d.toTimeString().slice(0, 8)}.${String(d.getMilliseconds()).padStart(3, "0")} ${text}`);
+  if (logLines.length > 2000) logLines.splice(0, logLines.length - 2000);
+  try { localStorage.setItem("sc.log", JSON.stringify(logLines)); } catch {}
+}
+window.addEventListener("error", (e) => log(`error: ${e.message} (${e.filename}:${e.lineno})`));
+window.addEventListener("unhandledrejection", (e) => log(`error: ${e.reason && e.reason.message || e.reason}`));
+
 const LOOSE_MS = 6;        // above this, players hear the phones apart (hotspot: ±3 ms, same Wi-Fi: ±5 ms, different networks: ±10 ms or more)
 let sharedSong = "";
 // Leader: show the selected song on the followers' screens.
@@ -337,18 +350,32 @@ band.onJoin = (peer) => {
   band.send(lastStart && player.playing ? lastStart : { k: "stop" }, peer);
 };
 
+// Follower: a start that came before this link measured the clock waits for it.
+// (Started with a wrong clock, the click would skip ahead and stay silent for a long time.)
+let waitingStart = null;
+function followStart(m) {
+  if (band.err === null) { waitingStart = m; log("start waits for the clock"); return; }
+  waitingStart = null;
+  leaderSong = m.song;
+  log(`start "${m.song.name}" from part ${m.from} at ${m.at.toFixed(0)} (offset ${band.offset.toFixed(1)} ±${band.err}, sound ${player.ctx && player.ctx.state})`);
+  player.init().catch(() => {});      // wake the audio if the phone paused it
+  player.start(clicks(m.song, { from: m.from, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
+  render();
+}
+
 band.onMessage = (m) => {
   if (m.k === "song") { leaderSong = m.song; render(); }
-  else if (m.k === "start") {
-    leaderSong = m.song;
-    player.init().catch(() => {});      // wake the audio if the phone paused it
-    player.start(clicks(m.song, { from: m.from, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
-    render();
-  } else if (m.k === "stop" || m.k === "bye") { player.stop(); if (m.k === "bye") leaderSong = null; render(); }
+  else if (m.k === "start") { leaderSong = m.song; followStart(m); }
+  else if (m.k === "stop" || m.k === "bye") { log(`got ${m.k}`); waitingStart = null; player.stop(); if (m.k === "bye") leaderSong = null; render(); }
   // "lost": the link dropped. Keep clicking: the song goes on, and the link comes back by itself.
 };
 
-band.onChange = () => render();
+band.onChange = () => { if (waitingStart && band.err !== null) followStart(waitingStart); render(); };
+band.log = log;
+log(`open ${location.pathname} · ${navigator.userAgent.replace(/^.*?\(|\).*$/g, "")}`);
+document.addEventListener("visibilitychange", () => log(`screen ${document.visibilityState}`));
+// every 5 s in a band: the clock and audio numbers
+setInterval(() => { if (band.role) log(details().replace("\n", " | ") + (player.playing ? " | playing" : "")); }, 5000);
 
 function renderBand() {
   const bar = $("bandBar");
@@ -405,6 +432,7 @@ function details() {
     const ts = c.getOutputTimestamp ? c.getOutputTimestamp() : null;
     const m = player.maps;
     parts.push(`audio ${c.state} ${c.sampleRate} · ${ts && ts.performanceTime > 0 ? "ts lag " + ms(c.currentTime - ts.contextTime) : "est"}`
+      + ` · gap ${player.gap == null ? "-" : ms(player.gap)}`
       + ` · out ${ms(c.outputLatency || 0)}/${ms(c.baseLatency || 0)} · spread ${m.length ? ms(Math.max(...m) - Math.min(...m)) : "-"}`);
   }
   return parts.join("\n");
@@ -434,7 +462,18 @@ $("bandClose").onclick = () => { stopScan(); $("band").close(); };
 $("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); render(); };
 $("lead").onclick = () => joinBand("leader");
 $("follow").onclick = () => joinBand("follower");
+$("saveLog").onclick = async () => {
+  const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+  const name = `stage-click-log-${band.role || "solo"}-${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.txt`;
+  const file = new File([logLines.join("\n") + "\n"], name, { type: "text/plain" });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+  } catch (e) { if (e.name === "AbortError") return; }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file); a.download = name; a.click();
+};
 $("leave").onclick = () => {
+  waitingStart = null;
   stopScan();
   if (following()) player.stop();
   band.leave();

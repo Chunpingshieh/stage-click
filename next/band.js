@@ -52,6 +52,18 @@ export function unpack(code) {
 
 // STUN: a public server that tells a phone its internet address, so phones on
 // different networks can find each other. With no internet it is skipped.
+// Log how the link goes: "host" is straight over this Wi-Fi, "srflx" is over the internet.
+async function route(pc, log) {
+  try {
+    const stats = await pc.getStats();
+    for (const s of stats.values()) {
+      if (s.type !== "candidate-pair" || !s.nominated || s.state !== "succeeded") continue;
+      const local = stats.get(s.localCandidateId), remote = stats.get(s.remoteCandidateId);
+      log(`route ${local && local.candidateType} → ${remote && remote.candidateType}, rtt ${s.currentRoundTripTime != null ? (s.currentRoundTripTime * 1000).toFixed(0) + " ms" : "?"}`);
+    }
+  } catch {}
+}
+
 const newLink = () => new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] });
 
 async function waitForAddresses(pc) {
@@ -86,6 +98,7 @@ export class Band {
   offset = 0;             // leader clock − my clock, ms
   err = null;             // clock error, ± ms (null: no link yet)
   offerAt = 0;            // when this phone started looking for the leader
+  log = () => {};         // the app sets this: one line of what happened
 
   // ---- shared
   // Looking for the leader for 20 s or more: probably not on a network that links.
@@ -104,6 +117,7 @@ export class Band {
       let m; try { m = JSON.parse(text); } catch { return; }
       this.onRelay(m);
     }, (up) => {
+      if (up !== this.relayUp) this.log(up ? "relay up" : "relay down");
       this.relayUp = up;
       if (up) this.onRelayUp();
       this.onChange();
@@ -111,6 +125,7 @@ export class Band {
   }
 
   leave() {
+    if (this.role) this.log("leave band");
     if (this.role === "leader") {
       this.send({ k: "bye" });
       for (const p of this.peers.values()) p.pc.close();
@@ -154,6 +169,7 @@ export class Band {
   // ---- leader
   async lead(bandCode) {
     this.leave();
+    this.log("start band");
     this.role = "leader";
     this.onChange();
     await this.startRelay(bandCode);
@@ -170,11 +186,12 @@ export class Band {
     const pc = newLink();
     const peer = { id: d.id, pc, dc: null, ufrag: d.ufrag, err: null };
     this.peers.set(d.id, peer);
-    const drop = () => { if (this.peers.get(d.id) === peer) { this.peers.delete(d.id); this.onChange(); } };
-    pc.onconnectionstatechange = () => { if (["failed", "closed"].includes(pc.connectionState)) drop(); };
+    this.log(`offer from ${d.id}: answering`);
+    const drop = () => { if (this.peers.get(d.id) === peer) { this.log(`${d.id} dropped`); this.peers.delete(d.id); this.onChange(); } };
+    pc.onconnectionstatechange = () => { this.log(`${d.id} link ${pc.connectionState}`); if (["failed", "closed"].includes(pc.connectionState)) drop(); };
     pc.ondatachannel = (e) => {
       peer.dc = e.channel;
-      peer.dc.onopen = () => { if (this.code.endsWith("|" + d.id)) this.code = ""; this.onJoin(peer); this.onChange(); };
+      peer.dc.onopen = () => { this.log(`${d.id} linked`); route(pc, this.log); if (this.code.endsWith("|" + d.id)) this.code = ""; this.onJoin(peer); this.onChange(); };
       peer.dc.onclose = drop;
       peer.dc.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
@@ -200,6 +217,7 @@ export class Band {
   // ---- follower
   async follow(bandCode) {
     this.leave();
+    this.log("join band");
     this.role = "follower";
     this.onChange();
     await this.startRelay(bandCode);
@@ -212,6 +230,7 @@ export class Band {
     if (this.pc) this.pc.close();
     clearInterval(this.pingTimer);
     this.id = newId(); this.pings = []; this.sent = 0; this.err = null;
+    this.log(`new link ${this.id}`);
     if (!this.offerAt) this.offerAt = now();
     clearTimeout(this.slowTimer);
     // Not linked after 20 s: show "can't link", and with internet try again with fresh
@@ -223,6 +242,7 @@ export class Band {
     this.dc = dc;
     const lost = () => {
       if (this.pc !== pc) return;
+      this.log(`link lost (${pc.connectionState}, channel ${dc.readyState})`);
       clearInterval(this.pingTimer);
       this.err = null;
       this.onMessage({ k: "lost" });
@@ -230,8 +250,9 @@ export class Band {
       clearTimeout(this.retry);
       this.retry = setTimeout(() => this.offer(), 1000);  // try again by itself
     };
-    pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") lost(); };
+    pc.onconnectionstatechange = () => { this.log(`link ${pc.connectionState}`); if (pc.connectionState === "failed") lost(); };
     dc.onopen = () => {
+      this.log("linked to the leader"); route(pc, this.log);
       this.code = ""; this.offerAt = 0; clearTimeout(this.slowTimer);
       this.pingTimer = setInterval(() => this.ping(), 100);
       this.onChange();
@@ -276,6 +297,6 @@ export class Band {
     this.offset = median(best.map((p) => p.off));
     const first = this.err === null;
     this.err = Math.round(best[0].rtt / 2 * 10) / 10;
-    if (first) this.onChange();
+    if (first) { this.log(`clock: offset ${this.offset.toFixed(1)} ms ±${this.err}`); this.onChange(); }
   }
 }
