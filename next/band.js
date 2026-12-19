@@ -1,7 +1,9 @@
 // Band: several phones play one click together.
 // - The leader's phone starts and stops songs. Follower phones play what the leader starts.
-// - Link: a WebRTC data channel, straight between phones on the same Wi-Fi
-//   (best: the leader's Personal Hotspot). No server carries the clicks.
+// - Link: a WebRTC data channel, straight between phones. On the same Wi-Fi
+//   (best: the leader's Personal Hotspot) it is fastest; with internet it can also
+//   cross networks (room Wi-Fi, 4G) with the help of a public STUN server.
+//   No server carries the clicks.
 // - To open a link, the phones swap a short code. With internet, the relay passes it
 //   (no taps). With no internet, the leader scans the follower's QR code and the
 //   follower scans the leader's answer. Both ways run at the same time.
@@ -16,14 +18,16 @@ const newId = () => Math.random().toString(36).slice(2, 8);
 
 // ---- codes: a WebRTC offer or answer, cut down to fit a small QR code
 // Only what the other phone needs: ICE name and password, the DTLS fingerprint and
-// role, the host addresses, and the follower's id.
+// role, the addresses, and the follower's id. An address is "ip port" on this
+// network, or "s ip port" on the internet (found with STUN).
 export function pack(desc, id) {
   const sdp = desc.sdp;
   const get = (k) => { const m = sdp.match(new RegExp(`^a=${k}:(.*)$`, "m")); return m ? m[1].trim() : ""; };
   const [algo, fp] = get("fingerprint").split(" ");
   if (algo.toLowerCase() !== "sha-256") throw new Error(`Fingerprint is ${algo}, expected sha-256`);
   const fp64 = btoa(String.fromCharCode(...fp.split(":").map((h) => parseInt(h, 16))));
-  const cands = [...sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ host/gim)].map((m) => `${m[1]} ${m[2]}`);
+  const cands = [...sdp.matchAll(/^a=candidate:\S+ 1 udp \d+ (\S+) (\d+) typ (host|srflx)/gim)]
+    .map((m) => (m[3] === "host" ? `${m[1]} ${m[2]}` : `s ${m[1]} ${m[2]}`));
   return [desc.type === "offer" ? "O" : "A", get("ice-ufrag"), get("ice-pwd"), fp64, get("setup"), cands.join(","), id].join("|");
 }
 
@@ -37,15 +41,18 @@ export function unpack(code) {
     `a=ice-ufrag:${ufrag}`, `a=ice-pwd:${pwd}`, "a=ice-options:trickle",
     `a=fingerprint:sha-256 ${fp}`, `a=setup:${setup}`, "a=mid:0", "a=sctp-port:5000", "a=max-message-size:262144",
     ...cands.split(",").filter(Boolean).map((c, i) => {
-      const [addr, port] = c.split(" ");
-      return `a=candidate:${i + 1} 1 udp ${2113937151 - i} ${addr} ${port} typ host`;
+      const parts = c.split(" ");
+      if (parts[0] === "s") return `a=candidate:${i + 1} 1 udp ${1677729535 - i} ${parts[1]} ${parts[2]} typ srflx raddr 0.0.0.0 rport 0`;
+      return `a=candidate:${i + 1} 1 udp ${2113937151 - i} ${parts[0]} ${parts[1]} typ host`;
     }),
     "a=end-of-candidates", "",
   ].join("\r\n");
   return { type: kind === "O" ? "offer" : "answer", sdp, id, ufrag };
 }
 
-const newLink = () => new RTCPeerConnection({ iceServers: [] });    // no server: same Wi-Fi only
+// STUN: a public server that tells a phone its internet address, so phones on
+// different networks can find each other. With no internet it is skipped.
+const newLink = () => new RTCPeerConnection({ iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }] });
 
 async function waitForAddresses(pc) {
   if (pc.iceGatheringState === "complete") return;
@@ -78,8 +85,12 @@ export class Band {
   sent = 0;               // pings sent on this link
   offset = 0;             // leader clock − my clock, ms
   err = null;             // clock error, ± ms (null: no link yet)
+  offerAt = 0;            // when this phone started looking for the leader
 
   // ---- shared
+  // Looking for the leader for 20 s or more: probably not on a network that links.
+  get stuck() { return this.role === "follower" && !this.linked && this.offerAt > 0 && now() - this.offerAt > 20000; }
+
   // Now on the leader's clock, in ms.
   now() { return now() + (this.role === "follower" ? this.offset : 0); }
 
@@ -109,7 +120,8 @@ export class Band {
     clearInterval(this.pingTimer); clearTimeout(this.retry);
     if (this.relay) this.relay.close();
     this.relay = null; this.relayUp = false;
-    this.role = null; this.pc = this.dc = null; this.code = ""; this.err = null;
+    clearTimeout(this.slowTimer);
+    this.role = null; this.pc = this.dc = null; this.code = ""; this.err = null; this.offerAt = 0;
     this.onChange();
   }
 
@@ -200,6 +212,11 @@ export class Band {
     if (this.pc) this.pc.close();
     clearInterval(this.pingTimer);
     this.id = newId(); this.pings = []; this.sent = 0; this.err = null;
+    if (!this.offerAt) this.offerAt = now();
+    clearTimeout(this.slowTimer);
+    // Not linked after 20 s: show "can't link", and with internet try again with fresh
+    // addresses (the phone may have moved to the hotspot). With no internet the QR stays.
+    this.slowTimer = setTimeout(() => { if (this.relayUp) this.offer(); this.onChange(); }, 20000);
     const pc = newLink();
     this.pc = pc;
     const dc = pc.createDataChannel("band");
@@ -215,7 +232,7 @@ export class Band {
     };
     pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") lost(); };
     dc.onopen = () => {
-      this.code = "";
+      this.code = ""; this.offerAt = 0; clearTimeout(this.slowTimer);
       this.pingTimer = setInterval(() => this.ping(), 100);
       this.onChange();
     };
