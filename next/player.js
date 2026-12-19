@@ -15,42 +15,60 @@ export class Player {
   queue = [];             // scheduled clicks not yet shown: {at, click, source}
   shown = null;           // the click heard last
   maps = [];              // last readings of "audio clock − performance clock", s
+  onState = null;         // runs when the sound turns on or off
+
+  get running() { return !!this.ctx && this.ctx.state === "running"; }
 
   // Call from a tap: browsers only allow audio after a user gesture.
   async init() {
-    if (this.ctx) return this.ctx.resume();
-    // iPhone: play even when the side switch is on silent (Safari 16.4+)
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
-    this.ctx = new AudioContext({ latencyHint: "interactive" });
-    this.gain = this.ctx.createGain();
-    this.gain.connect(this.ctx.destination);
-    this.setVolume(this.volume);
-    const load = async (name) => {
-      const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
-      return this.ctx.decodeAudioData(data);
-    };
-    [this.buffers.accent, this.buffers.normal] = await Promise.all([load("accent"), load("normal")]);
-    await this.ctx.resume();
-    setInterval(() => this.readAudioClock(), 100);
+    if (!this.ctx) {
+      // iPhone: play even when the side switch is on silent (Safari 16.4+)
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+      this.ctx = new AudioContext({ latencyHint: "interactive" });
+      this.gain = this.ctx.createGain();
+      this.gain.connect(this.ctx.destination);
+      this.setVolume(this.volume);
+      // the audio clock jumps when the sound stops and starts again: measure it anew
+      this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
+      setInterval(() => this.readAudioClock(), 100);
+      const load = async (name) => {
+        const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
+        return this.ctx.decodeAudioData(data);
+      };
+      this.loading = Promise.all([load("accent"), load("normal")]).then(([a, n]) => { this.buffers.accent = a; this.buffers.normal = n; });
+    }
+    const woken = this.wake();    // before any wait, while the tap still counts
+    await this.loading;
+    await woken;
+  }
+
+  // iPhone: sound turns on only inside a tap. Resume, and play a silent sound right away.
+  wake() {
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+    src.connect(this.ctx.destination);
+    src.start();
+    return this.ctx.resume();
   }
 
   // The audio clock and performance.now() run apart a little, so keep measuring.
   // getOutputTimestamp says when a moment of the audio clock reaches the ear,
   // so phones with a different output delay still click together.
-  readAudioClock() {
-    if (this.ctx.state !== "running") return;
+  measure() {
     const ts = this.ctx.getOutputTimestamp && this.ctx.getOutputTimestamp();
-    const map = ts && ts.performanceTime > 0
+    return ts && ts.performanceTime > 0
       ? ts.contextTime - ts.performanceTime / 1000
       : this.ctx.currentTime - (performance.now() / 1000 + (this.ctx.outputLatency || this.ctx.baseLatency || 0));
-    this.maps.push(map);
+  }
+  readAudioClock() {
+    if (!this.running) return;
+    this.maps.push(this.measure());
     if (this.maps.length > 21) this.maps.shift();
   }
 
   // A time on the performance clock (ms) → the audio clock time (s) heard at that moment.
   audioTime(ms) {
-    if (!this.maps.length) this.readAudioClock();
-    return ms / 1000 + median(this.maps);
+    return ms / 1000 + (this.maps.length ? median(this.maps) : this.measure());
   }
 
   setVolume(v) {
