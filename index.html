@@ -19,9 +19,11 @@
     <button data-mode="stage">Stage</button>
     <button data-mode="practice">Practice</button>
   </div>
+  <button id="bandBtn" class="practice-only">Band</button>
   <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
   <button id="toPractice" class="stage-only hold">Practice (hold)</button>
 </header>
+<div id="bandBar" hidden></div>
 
 <main>
   <section id="now">
@@ -29,23 +31,23 @@
     <h1 id="title"></h1>
     <div id="info"></div>
     <div id="dots"></div>
-    <button id="play">Start</button>
-    <div class="row">
+    <button id="play" class="leader-only">Start</button>
+    <div class="row leader-only">
       <button id="prev">◀ Prev</button>
       <button id="edit" class="practice-only">Edit</button>
       <button id="next">Next ▶</button>
     </div>
-    <div id="upnext" class="stage-only"><div id="next1"></div><div id="next2"></div></div>
+    <div id="upnext" class="stage-only leader-only"><div id="next1"></div><div id="next2"></div></div>
     <label class="vol practice-only">Volume <input type="range" id="vol" min="0" max="100"></label>
   </section>
 
-  <section id="sections" class="practice-only"></section>
+  <section id="sections" class="practice-only leader-only"></section>
 
-  <ol id="list" class="practice-only"></ol>
-  <button id="update" class="practice-only wide">⟳ Update set list from link</button>
-  <button id="add" class="practice-only wide">+ Add steady song</button>
+  <ol id="list" class="practice-only leader-only"></ol>
+  <button id="update" class="practice-only leader-only wide">⟳ Update set list from link</button>
+  <button id="add" class="practice-only leader-only wide">+ Add steady song</button>
 
-  <div id="empty" hidden>
+  <div id="empty" class="leader-only" hidden>
     <p>No set list yet.</p>
     <button id="emptyLink" class="wide">Set list link…</button>
     <button id="emptyLoad" class="wide">Load set list file</button>
@@ -74,6 +76,32 @@
   <button id="settingsClose" class="wide">Close</button>
 </dialog>
 
+<dialog id="band">
+  <h2>Band</h2>
+  <div id="bandIntro">
+  <p class="small">Every phone plays the click. The leader starts and stops songs; the other phones follow.</p>
+  <ol class="small steps">
+    <li>Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings.</li>
+    <li>Leader taps Lead. Everyone else taps Follow.</li>
+  </ol>
+  <label>Band code (the same on every phone)
+    <input id="bandCode" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="for example: misty-toast-42">
+  </label>
+  <p class="small">With internet, phones with the same band code link by themselves. With no internet, scan the codes below.</p>
+  <div id="bandPick" class="row">
+    <button id="lead" class="primary">Lead</button>
+    <button id="follow">Follow</button>
+  </div>
+  </div>
+  <p id="bandState"></p>
+  <canvas id="qr" hidden></canvas>
+  <video id="cam" playsinline muted hidden></video>
+  <button id="scan" class="wide" hidden>Scan code</button>
+  <p id="bandError" class="error"></p>
+  <button id="leave" class="wide danger" hidden>Leave band</button>
+  <button id="bandClose" class="wide">Close</button>
+</dialog>
+
 <dialog id="editor">
   <h2 id="edTitle">Edit song</h2>
   <label>Name <input id="edName" autocomplete="off"></label>
@@ -96,6 +124,8 @@
 
 <input type="file" id="file" hidden>
 <div id="toast" hidden></div>
+<script src="lib/qrcode.js"></script>
+<script src="lib/jsQR.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

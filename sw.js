@@ -1,8 +1,11 @@
 // Keeps every app file on the phone, so the app works with no internet.
 // Change VERSION on every release: phones pick up the new files the next time they open the app online.
-const VERSION = "stage-click-v8";
+// The preview copy in next/ is on the same site, so it keeps its own saved files apart.
+const FAMILY = self.location.pathname.includes("/next/") ? "stage-click-next-" : "stage-click-v";
+const VERSION = FAMILY + "9";
 const FILES = [
   "./", "index.html", "app.js", "song.js", "player.js", "style.css",
+  "band.js", "relay.js", "qr.js", "lib/qrcode.js", "lib/jsQR.js",
   "manifest.webmanifest", "icon-192.png", "icon-512.png",
   "sounds/accent.wav", "sounds/normal.wav", "example-setlist.json",
 ];
@@ -24,7 +27,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(FAMILY) && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });

@@ -32,6 +32,7 @@ header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
 .modes button { flex: 1; border: 0; background: none; min-height: 40px; }
 .modes button.on { background: #3a3a3a; }
 #settingsBtn { width: 48px; font-size: 22px; padding: 0; }
+#bandBtn { padding: 0 12px; }
 
 #now { text-align: center; padding: 8px 0 4px; }
 #pos { color: var(--dim); }
@@ -107,3 +108,14 @@ dialog input, dialog select {
   position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
   background: #333; padding: 12px 14px; border-radius: 12px; white-space: pre-wrap;
 }
+
+/* Band */
+#bandBar { text-align: center; color: var(--dim); font-size: 15px; padding: 2px 0 6px; }
+#bandBar.ok { color: #6fd39a; }
+#bandBar.warn { color: var(--accent); }
+.steps { padding-left: 20px; margin: 6px 0; }
+#qr { display: block; width: 100%; max-width: 320px; margin: 8px auto; image-rendering: pixelated; background: #fff; border-radius: 8px; }
+#cam { display: block; width: 100%; border-radius: 8px; margin: 8px 0; }
+/* A follower plays what the leader starts: no song controls. */
+body.following .leader-only { display: none !important; }
+#bandState { white-space: pre-line; }

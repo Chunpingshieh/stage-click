@@ -1,8 +1,13 @@
 import { checkSetlist, clicks, formatSetlist, isSteady, sections } from "./song.js";
 import { Player } from "./player.js";
+import { Band } from "./band.js";
+import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
 
 const $ = (id) => document.getElementById(id);
 const player = new Player();
+const band = new Band();
+let leaderSong = null;     // follower: the song the leader shows or plays
+let lastStart = null;      // leader: the start message of the song playing now
 
 // ---- saved on this phone
 const store = {
@@ -14,15 +19,18 @@ const store = {
   },
 };
 let setlist = store.get("setlist", null);
-let settings = { mode: "stage", countIn: 1, volume: 80, link: "", ...store.get("settings", {}) };
+let settings = { mode: "stage", countIn: 1, volume: 80, link: "", bandCode: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
 const songs = () => (setlist ? setlist.songs : []);
-const song = () => songs()[current];
+const following = () => band.role === "follower";
+const song = () => (following() ? leaderSong : songs()[current]);
 const saveAll = () => { store.set("setlist", setlist); store.set("settings", settings); store.set("current", current); };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 // For Settings: the version this screen was loaded from. Asked once at start,
 // because a newer version can be saved later without the screen running it.
+// The live app and the preview copy in next/ share one site, so each keeps to its own saved files.
+const FAMILY = location.pathname.includes("/next/") ? "stage-click-next-" : "stage-click-v";
 const screenVersion = !navigator.serviceWorker?.controller ? Promise.resolve("from the internet")
   : fetch("sw-version").then((r) => (r.ok ? r.text() : "older than v6")).catch(() => "unknown");
 
@@ -37,6 +45,8 @@ const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${s.beats} beats` : `Temp
 
 // ---- screen
 function render() {
+  renderBand();
+  if (following()) return renderFollower();
   const has = songs().length > 0;
   if (current >= songs().length) current = Math.max(0, songs().length - 1);
   document.body.classList.toggle("practice", settings.mode === "practice");
@@ -55,6 +65,7 @@ function render() {
   if (!has) return;
 
   const s = song();
+  shareSong(s);
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
   if (!player.playing) { $("info").textContent = summary(s); drawDots(null); }
@@ -79,6 +90,19 @@ function render() {
     b.onclick = () => play(sec.index);
     return b;
   }));
+}
+
+// Follower: show the leader's song; the leader starts and stops it.
+function renderFollower() {
+  const s = leaderSong;
+  document.body.classList.toggle("practice", settings.mode === "practice");
+  document.body.classList.toggle("playing", player.playing);
+  for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
+  $("now").hidden = false;
+  $("vol").value = settings.volume;
+  $("pos").textContent = "Following the leader";
+  $("title").textContent = s ? s.name : "Waiting for the leader";
+  if (!player.playing) { $("info").textContent = s ? summary(s) : ""; drawDots(null); }
 }
 
 let dotsKey = "";
@@ -126,21 +150,38 @@ async function keepAwake(on) {
   } catch {}
 }
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && player.playing) keepAwake(true);
+  if (document.visibilityState === "visible" && (player.playing || band.role)) keepAwake(true);
 });
 
 async function play(from = 0) {
   try { await player.init(); } catch (e) { toast("Could not start audio: " + e.message); return; }
   const s = song();
-  player.start(clicks(s, { from, countInBars: Number(settings.countIn) }), () => {
+  const countInBars = Number(settings.countIn);
+  const ended = () => {
     // the song ended: on stage, get the next song ready
+    lastStart = null;
     if (onStage() && current < songs().length - 1) current++;
-    saveAll(); keepAwake(false); render();
-  });
+    saveAll(); keepAwake(!!band.role); render();
+  };
+  if (band.role === "leader") {
+    // start a little later, so the followers get the message in time
+    // (also with no follower yet: one that links during the song joins in)
+    const at = band.now() + 400;
+    lastStart = { k: "start", song: s, from, countInBars, at };
+    band.send(lastStart);
+    player.start(clicks(s, { from, countInBars }), ended, () => at);
+  } else {
+    player.start(clicks(s, { from, countInBars }), ended);
+  }
   keepAwake(true);
   render();
 }
-function stop() { player.stop(); keepAwake(false); render(); }
+function stop() {
+  player.stop();
+  if (band.role === "leader") { lastStart = null; band.send({ k: "stop" }); }
+  keepAwake(!!band.role);
+  render();
+}
 
 // Runs action once a finger stays on el for HOLD_MS, so a stray hit does nothing.
 const HOLD_MS = 1000;
@@ -156,6 +197,7 @@ function onHold(el, action) {
 }
 
 $("play").onclick = () => (player.playing ? stop() : play(0));
+$("bandBar").onclick = () => { if (!onStage()) openBand(); };
 $("prev").onclick = () => { current--; saveAll(); render(); };
 $("next").onclick = () => { current++; saveAll(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
@@ -219,7 +261,7 @@ async function openSettings() {
   $("link").value = settings.link;
   $("settings").showModal();
   document.activeElement.blur();   // open with nothing selected
-  const keys = "caches" in window ? await caches.keys() : [];
+  const keys = "caches" in window ? (await caches.keys()).filter((k) => k.startsWith(FAMILY)) : [];
   const ready = navigator.serviceWorker && navigator.serviceWorker.controller && keys.length;
   $("offline").textContent = ready ? "✓ Ready to work offline" : "Not ready for offline yet. Open the app once more while online.";
   const running = await screenVersion;
@@ -271,6 +313,120 @@ $("load").onclick = () => { $("settings").close(); pickFile(); };
 $("save").onclick = saveFile;
 $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
+
+// ---- band: several phones play one click together (see band.js)
+let sharedSong = "";
+// Leader: show the selected song on the followers' screens.
+function shareSong(s) {
+  if (band.role !== "leader") return;
+  const json = JSON.stringify(s || null);
+  if (json !== sharedSong) { sharedSong = json; band.send({ k: "song", song: s || null }); }
+}
+
+band.onJoin = (peer) => {
+  // a new or returning follower: tell it what is on now
+  band.send({ k: "song", song: song() || null }, peer);
+  band.send(lastStart && player.playing ? lastStart : { k: "stop" }, peer);
+};
+
+band.onMessage = (m) => {
+  if (m.k === "song") { leaderSong = m.song; render(); }
+  else if (m.k === "start") {
+    leaderSong = m.song;
+    player.init().catch(() => {});      // wake the audio if the phone paused it
+    player.start(clicks(m.song, { from: m.from, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
+    render();
+  } else if (m.k === "stop" || m.k === "bye") { player.stop(); if (m.k === "bye") leaderSong = null; render(); }
+  // "lost": the link dropped. Keep clicking: the song goes on, and the link comes back by itself.
+};
+
+band.onChange = () => render();
+
+function renderBand() {
+  const bar = $("bandBar");
+  bar.hidden = !band.role;
+  document.body.classList.toggle("following", following());
+  $("bandBtn").textContent = band.role === "leader" ? "Band ★" : band.role ? "Band ●" : "Band";
+  let text = "", ok = false;
+  if (band.role === "leader") {
+    const peers = band.openPeers();
+    const errs = peers.map((p) => p.err).filter((e) => e !== null);
+    ok = peers.length > 0;
+    text = ok
+      ? `Leading · ${peers.length} phone${peers.length > 1 ? "s" : ""} linked` + (errs.length ? ` · ±${Math.ceil(Math.max(...errs))} ms` : "")
+      : "Leading · no phones linked yet";
+  } else if (band.role === "follower") {
+    ok = band.linked;
+    text = ok ? `Following · in sync ±${band.err === null ? "…" : Math.ceil(band.err)} ms` : "Following · looking for the leader…";
+  }
+  bar.className = ok ? "ok" : "warn";
+  bar.textContent = text;
+  if ($("band").open) renderBandDialog(text);
+}
+
+function renderBandDialog(text) {
+  $("bandIntro").hidden = !!band.role;     // in a band: room for the QR code
+  $("leave").hidden = !band.role;
+  const relay = !settings.bandCode ? "No band code: scan the codes."
+    : band.relayUp ? "Internet: phones link by themselves." : "No internet yet: scan the codes.";
+  let help = "";
+  if (band.role === "leader") help = band.code ? "Let that phone scan this code." : "No internet? Tap Scan code and scan a follower's code.";
+  if (band.role === "follower" && !band.linked) {
+    help = band.code ? "No internet? Let the leader scan this code, then tap Scan code and scan the leader's code." : "Making a code…";
+  }
+  $("bandState").textContent = band.role ? [text, relay, help].filter(Boolean).join("\n") : "";
+  const showQR = !!band.code && !isScanning() && !(band.role === "follower" && band.linked);
+  $("qr").hidden = !showQR;
+  if (showQR && $("qr").dataset.code !== band.code) { drawQR($("qr"), band.code); $("qr").dataset.code = band.code; }
+  $("scan").hidden = !band.role || (band.role === "follower" && band.linked);
+  $("scan").textContent = isScanning() ? "Cancel scan" : "Scan code";
+}
+
+function openBand() {
+  $("bandCode").value = settings.bandCode;
+  $("bandError").textContent = "";
+  $("band").showModal();
+  document.activeElement.blur();
+  render();
+}
+
+async function joinBand(role) {
+  // audio needs a tap to start, so get it ready now
+  try { await player.init(); } catch (e) { $("bandError").textContent = "Could not start audio: " + e.message; return; }
+  player.stop();
+  leaderSong = null; lastStart = null; sharedSong = "";
+  $("bandError").textContent = "";
+  keepAwake(true);
+  if (role === "leader") await band.lead(settings.bandCode);
+  else await band.follow(settings.bandCode);
+}
+
+$("bandBtn").onclick = openBand;
+$("bandClose").onclick = () => { stopScan(); $("band").close(); };
+$("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); render(); };
+$("lead").onclick = () => joinBand("leader");
+$("follow").onclick = () => joinBand("follower");
+$("leave").onclick = () => {
+  stopScan();
+  if (following()) player.stop();
+  band.leave();
+  leaderSong = null; lastStart = null;
+  keepAwake(player.playing);
+  render();
+};
+$("scan").onclick = async () => {
+  if (isScanning()) { stopScan(); return; }
+  $("bandError").textContent = "";
+  const scanned = scanQR($("cam"));
+  render();
+  try {
+    const code = await scanned;
+    if (code) await band.useCode(code);
+  } catch (e) {
+    $("bandError").textContent = e.message;
+  }
+  render();
+};
 
 // ---- edit a song (practice mode)
 function openEditor() {

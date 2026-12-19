@@ -18,6 +18,20 @@ Edits made on the phone stay on that phone until the next update from the link.
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
 - **Practice**: Start/Stop with one tap, the full song list, volume, Settings (⚙), and the Stage/Practice switch. You can also jump to any named part of a song (1 count-in bar at that part's tempo), and edit, add, move or delete songs.
 
+## Band: every phone plays the click
+
+Each player uses their own phone and wired earphones. The leader's phone starts and stops songs; the other phones (followers) play the same click at the same moment. Followers need no set list: the leader's phone sends each song.
+
+1. Leader: turn on Personal Hotspot. Everyone else: join it in Wi‑Fi settings (the phone remembers it).
+2. Everyone: Practice → Band. Type the same band code on every phone, once.
+3. Leader taps **Lead**. Everyone else taps **Follow**.
+
+With internet, the phones link by themselves. With no internet, each follower shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer.
+
+The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms" or "Following · in sync ±2 ms". Keep the app open and the screen on (the app keeps it awake). A follower that loses the link keeps clicking and links again by itself; a follower that joins during a song joins in.
+
+How it works: the phones talk straight to each other over the Wi‑Fi (WebRTC). To open that link they swap a short code, through a free public MQTT broker (`relay.js`, only the code, never the clicks) or by QR code. A follower pings the leader 10 times a second to learn the time difference between the two phones, and the leader sends one start time for each song.
+
 ## Set list file
 
 A JSON file. `bpm` always means clicks per minute.
@@ -49,5 +63,8 @@ A JSON file. `bpm` always means clicks per minute.
 | `song.js` | Checks a set list file and turns a song into click times. |
 | `player.js` | Plays the clicks with Web Audio, scheduled ahead so timing stays exact. |
 | `app.js`, `index.html`, `style.css` | The screen. |
-| `sw.js` | Saves the app on the phone for offline use. Change `VERSION` on every release. |
+| `band.js` | Band: links phones, keeps their clocks together. |
+| `relay.js` | Passes link codes through a public MQTT broker when there is internet. |
+| `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
+| `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
