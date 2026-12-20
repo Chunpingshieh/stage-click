@@ -55,9 +55,9 @@ try {
 
   // ---- 3. loop one bar (bar 12 has 2 beats, so it repeats fast)
   await js(`document.getElementById("loop").click(); true`);
-  check((await text("bars")).includes("Tap the first bar"), "loop on asks for the first bar");
+  check((await text("loopHint")).includes("tap the first bar"), "loop on asks for the first bar");
   await tapBar(12);
-  check((await text("bars")).includes("Tap the last bar"), "then for the last bar");
+  check((await text("loopHint")).includes("tap the last bar"), "then for the last bar");
   await tapBar(12);
   check((await text("info")) === "Loop bar 12", "a loop of one bar", await text("info"));
   await click("play");
@@ -102,6 +102,33 @@ try {
 
   // ---- 7. files only: no link any more
   check((await js(`!document.getElementById("link") && !document.getElementById("update")`)) && (await text("open")) === "Open file" && (await text("save")) === "Save file", "Open file and Save file, no link");
+  check((await js(`document.getElementById("vol").closest("dialog")?.id`)) === "settings", "the volume is in Settings");
+
+  // ---- 8. a long set list on a phone screen: the top stays, the list and the bars scroll on their own
+  await cdp.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, T.sessionId);
+  const sec = (n, bpm, bars) => ({ name: "S" + n, bpm, bars });
+  const long = { name: "Long map", parts: [1, 2, 3, 4, 5, 6, 7].map((n) => sec(n, 120, "4x8")).concat([sec(8, 600, "4x2"), sec(9, 600, "4x8"), sec(10, 600, "4x8"), sec(11, 600, "4x8"), sec(12, 600, "4x8"), sec(13, 600, "4x8")]) };
+  const many = { songs: [long, ...Array.from({ length: 29 }, (_, i) => ({ name: `Song ${i + 2}`, bpm: 100 + i, beats: 4 }))] };
+  await js(`localStorage.setItem("sc.setlist", ${JSON.stringify(JSON.stringify(many))}); localStorage.setItem("sc.current", "0"); true`);
+  await T.go(URL_);
+  const top = (sel) => js(`Math.round(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top)`);
+  const playTop = await top("#play");
+  await js(`document.getElementById("scroller").scrollTop = 600; true`);
+  check((await top("#play")) === playTop && (await js(`document.getElementById("scroller").scrollTop`)) > 0 && (await js(`scrollY`)) === 0, "only the list scrolls; Start stays in place");
+  const inView = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(), b = document.getElementById("scroller").getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()`);
+  await js(`document.getElementById("scroller").scrollTop = 0; true`);
+  for (let i = 0; i < 24; i++) await click("next");
+  check(await inView("#list li.on"), "Next scrolls the list to the current song", await text("title"));
+  for (let i = 0; i < 24; i++) await click("prev");
+  await click("mapBtn");
+  await tapBar(57);
+  await click("mapBack"); await click("mapBtn");
+  const headTop = (name) => js(`(() => { const h = [...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === ${JSON.stringify(name)}); return Math.round(h.getBoundingClientRect().top - document.getElementById("scroller").getBoundingClientRect().top) + 0; })()`);
+  check(Math.abs(await headTop("S8")) <= 2, "the map opens at the picked section", `S8 at ${await headTop("S8")} px`);
+  await click("play"); await sleep(2800);
+  check(Math.abs(await headTop("S9")) <= 2, "while playing, a new section scrolls to the top", `S9 at ${await headTop("S9")} px, ${await text("info")}`);
+  await click("play");
+
   check((await js(`JSON.parse(localStorage.getItem("sc.log")).filter((l) => l.includes("error")).join(" / ")`)) === "", "no errors in the log");
 } catch (e) {
   console.log("FAIL", e.message); failed++;

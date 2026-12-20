@@ -106,6 +106,7 @@ function render() {
   }));
 
   if (mapOpen) renderMap(s);
+  autoScroll();
 }
 
 // The map page: the bars of the song, by section. Tap a bar or a section name to pick.
@@ -130,20 +131,17 @@ function renderMap(s) {
     else { p.from = p.loopTo = from; p.waiting = true; }
     render();
   };
-  barButtons = [];
+  $("loopHint").textContent = !loop ? "" : p.waiting ? "tap the last bar" : p.loopTo === p.from ? "tap the first bar, then the last" : "";
+  barButtons = []; sectionOf = []; sectionHeads = [];
   const out = [];
-  if (loop && (p.waiting || p.loopTo === p.from)) {
-    const hint = document.createElement("p");
-    hint.className = "hint"; hint.textContent = p.waiting ? "Tap the last bar of the loop" : "Tap the first bar of the loop, then the last";
-    out.push(hint);
-  }
-  for (const g of groups) {
+  groups.forEach((g, gi) => {
     const first = g.bars[0].bar, last = g.bars.at(-1).bar;
     const h = document.createElement("h3");
     h.innerHTML = `<span></span><small>${g.bpm}</small>`;
     h.firstChild.textContent = g.name;
     h.classList.toggle("on", !loop && p.from >= first && p.from <= last);
     h.onclick = () => choose(first, last);
+    sectionHeads[gi] = h;
     const grid = document.createElement("div");
     grid.className = "grid";
     for (const b of g.bars) {
@@ -152,14 +150,39 @@ function renderMap(s) {
       btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
       btn.onclick = () => choose(b.bar, b.bar);
       barButtons[b.bar] = btn;
+      sectionOf[b.bar] = gi;
       grid.append(btn);
     }
     out.push(h, grid);
-  }
+  });
   $("bars").replaceChildren(...out);
   nowBar = 0;
 }
-$("mapBtn").onclick = () => { mapOpen = true; render(); scrollTo(0, 0); };
+
+// Auto scroll: the list shows the current song when the song changes, the map shows the
+// picked section when it opens and each new section while a song plays.
+// Only then, so it never pulls the list from under a finger.
+let sectionOf = [], sectionHeads = [], shownSection = -1, scrollKey = "";
+function scrollToShow(el, top, smooth) {
+  const sc = $("scroller");
+  if (!el || !sc.clientHeight) return;
+  const r = el.getBoundingClientRect(), box = sc.getBoundingClientRect();
+  if (!top && r.top >= box.top && r.bottom <= box.bottom) return;   // already in view
+  const by = top ? r.top - box.top : r.top - box.top - (box.height - r.height) / 2;
+  sc.scrollTo({ top: sc.scrollTop + by, behavior: smooth ? "smooth" : "auto" });
+}
+function autoScroll() {
+  const key = `${settings.mode}|${mapOpen}|${current}|${songs().length}`;
+  if (key === scrollKey) return;
+  scrollKey = key;
+  if (mapOpen) {
+    shownSection = sectionOf[picked().from];
+    scrollToShow(sectionHeads[shownSection], true);
+  } else {
+    scrollToShow($("list").querySelector("li.on"), false);
+  }
+}
+$("mapBtn").onclick = () => { mapOpen = true; render(); };
 $("mapBack").onclick = () => { mapOpen = false; render(); };
 $("loop").onchange = (e) => {
   const p = picked();
@@ -215,6 +238,10 @@ function frame() {
       const where = c.countIn ? "Count-in" : [sectionName(s, c.part), `bar ${c.bar}`].filter(Boolean).join(" · ");
       $("info").textContent = `${where} · ${Math.round(c.bpm)} bpm`;
       drawDots(c);
+    }
+    if (c && mapOpen && !c.countIn && sectionOf[c.bar] !== shownSection) {
+      shownSection = sectionOf[c.bar];
+      scrollToShow(sectionHeads[shownSection], true, true);
     }
     const bar = c && mapOpen ? c.bar : 0;
     if (bar !== nowBar) {
@@ -346,6 +373,7 @@ $("emptyExample").onclick = loadExample;
 // ---- settings
 async function openSettings() {
   $("countIn").value = String(settings.countIn);
+  $("vol").value = settings.volume;
   $("bandCode").value = settings.bandCode;
   renderRole();
   $("settings").showModal();
