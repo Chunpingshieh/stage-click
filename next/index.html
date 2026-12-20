@@ -28,10 +28,8 @@
 
 <main>
   <section id="now">
-    <div id="pos"></div>
-    <h1 id="title"></h1>
-    <div id="info"></div>
-    <div id="dots"></div>
+    <div id="head"><span id="pos"></span><h1 id="title"></h1></div>
+    <div id="infoRow"><div id="info"></div><div id="dots"></div></div>
     <button id="play" class="leader-only">Start</button>
     <div class="row leader-only">
       <button id="prev">◀ Prev</button>
@@ -40,13 +38,12 @@
       <button id="next">Next ▶</button>
     </div>
     <div id="upnext" class="stage-only leader-only"><div id="next1"></div><div id="next2"></div></div>
-    <label class="vol practice-only">Volume <input type="range" id="vol" min="0" max="100"></label>
+    <label class="switch map-only"><span>Loop <small id="loopHint"></small></span><input type="checkbox" id="loop"></label>
   </section>
 
-  <section id="map" class="map-only">
-    <label class="switch"><span>Loop</span><input type="checkbox" id="loop"></label>
-    <div id="bars"></div>
-  </section>
+  <!-- Practice: the part below the song scrolls on its own; the part above always stays. -->
+  <div id="scroller">
+  <div id="bars" class="map-only"></div>
 
   <ol id="list" class="practice-only leader-only"></ol>
   <div id="files" class="row practice-only leader-only">
@@ -60,10 +57,12 @@
     <button id="emptyLoad" class="wide">Open set list file</button>
     <button id="emptyExample" class="wide">Try the example set list</button>
   </div>
+  </div>
 </main>
 
 <dialog id="settings">
   <h2>Settings</h2>
+  <label>Volume <input type="range" id="vol" min="0" max="100"></label>
   <label>Count-in for songs without their own
     <select id="countIn">
       <option value="0">None</option>
