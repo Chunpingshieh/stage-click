@@ -28,13 +28,14 @@ button.primary { background: var(--go); border-color: var(--go); }
 button.danger { color: #ff7b6b; }
 
 header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
-.modes { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
-.modes button { flex: 1; border: 0; background: none; min-height: 40px; }
-.modes button.on { background: #3a3a3a; }
+.modes, .seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
+.modes button, .seg button { flex: 1; border: 0; background: none; min-height: 40px; }
+.modes button.on, .seg button.on { background: #3a3a3a; }
 #settingsBtn { width: 48px; font-size: 22px; padding: 0; }
+#bandBtn { padding: 0 12px; }
 
 #now { text-align: center; padding: 8px 0 4px; }
-#pos { color: var(--dim); }
+#pos { display: block; color: var(--dim); }
 #title { font-size: 34px; margin: 2px 0; word-break: break-word; }
 #info { color: var(--dim); min-height: 1.4em; }
 #dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; min-height: 30px; margin: 10px 0; }
@@ -51,12 +52,44 @@ header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
 #play.stop { background: var(--stop); border-color: var(--stop); }
 .row { display: flex; gap: 8px; margin: 10px 0; }
 .row button { flex: 1; }
-.vol { display: flex; align-items: center; gap: 12px; color: var(--dim); margin: 6px 0 10px; }
-.vol input { flex: 1; height: 36px; }
+#now .row button { padding: 12px 4px; white-space: nowrap; }
 
-#sections { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin: 6px 0 14px; }
-#sections button { text-align: left; }
-#sections small { display: block; color: var(--dim); }
+/* Practice: the song part stays at the top, compact; only #scroller (the list, or the bars) scrolls. */
+body.practice { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+body.practice main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body.practice #scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
+body.practice #now { text-align: left; padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
+body.practice #head { display: flex; align-items: baseline; gap: 10px; }
+body.practice #pos { color: var(--dim); font-size: 15px; flex: none; }
+body.practice #title { font-size: 26px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.practice #infoRow { display: flex; align-items: center; gap: 10px; min-height: 26px; margin: 0 0 6px; }
+body.practice #info { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
+body.practice #dots { flex: none; margin: 0; min-height: 0; gap: 5px; flex-wrap: nowrap; }
+body.practice #dots i { width: 14px; height: 14px; }
+body.practice #play { min-height: 76px; font-size: 30px; border-radius: 16px; }
+body.practice #now .row { margin: 8px 0 0; }
+body.practice #list { border-top: 0; }
+dialog input[type="range"] { padding: 0; border: 0; background: none; height: 36px; }
+
+/* Map page: pick the bar to start at, or a range of bars to loop. */
+body:not(.mapview) .map-only { display: none !important; }
+body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add) { display: none !important; }
+#mapBack { padding: 0 14px; }
+#info.pick { color: var(--accent); }
+#info.loop { color: #6cb4ff; }
+.switch { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin: 8px 0 0; }
+#loopHint { color: #6cb4ff; font-size: 14px; margin-left: 6px; }
+.switch input { width: 24px; height: 24px; accent-color: #2f6fb5; }
+#bars h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 6px; font-size: 17px; font-weight: 600; }
+#bars h3 small { color: var(--dim); font-weight: 400; font-size: 15px; }
+#bars h3.on { color: var(--accent); }
+#bars .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+#bars .grid button { min-height: 48px; padding: 4px 0 2px; border-radius: 10px; line-height: 1.1; }
+#bars .grid small { display: block; font-size: 11px; color: var(--dim); }
+#bars .grid button.start { background: var(--accent); border-color: var(--accent); color: #111; }
+#bars .grid button.start small { color: #3a2a00; }
+#bars .grid button.in { background: #20406a; border-color: #2f6fb5; }
+#bars .grid button.now { outline: 3px solid #fff; outline-offset: -1px; }
 
 #list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 #list li {
@@ -90,6 +123,7 @@ body:not(.practice) .hold { touch-action: none; }
 #upnext div { min-height: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 dialog {
+  max-height: 92dvh; overflow-y: auto;
   background: var(--panel); color: var(--text); border: 1px solid var(--line);
   border-radius: 16px; width: min(92vw, 420px); padding: 18px;
 }
@@ -107,3 +141,32 @@ dialog input, dialog select {
   position: fixed; left: 16px; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom));
   background: #333; padding: 12px 14px; border-radius: 12px; white-space: pre-wrap;
 }
+
+/* Band */
+#bandBtn.on { background: var(--go); border-color: var(--go); font-weight: 700; }
+#bandSetup { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
+#bandSetup h3 { margin: 8px 0 0; }
+#bandSetup .seg { background: var(--bg); border: 1px solid var(--line); }
+#bandBar { text-align: center; color: var(--dim); font-size: 15px; padding: 2px 0 6px; }
+#bandBar.ok { color: #6fd39a; }
+#bandBar.warn { color: var(--accent); }
+.steps { padding-left: 20px; margin: 6px 0; }
+#qr { display: block; width: 100%; max-width: 320px; margin: 8px auto; image-rendering: pixelated; background: #fff; border-radius: 8px; }
+#cam { display: block; width: 100%; border-radius: 8px; margin: 8px 0; }
+/* A follower plays what the leader starts: no song controls. */
+body.following .leader-only { display: none !important; }
+#bandState, #bandDetails { white-space: pre-line; }
+#bandDetails { opacity: 0.6; font-family: monospace; }
+
+/* Edit song: a tempo map, one card per part */
+#editor .seg { margin: 10px 0; background: var(--bg); border: 1px solid var(--line); }
+.part { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; background: #171717; }
+.part label { margin: 6px 0; }
+.part .top { display: flex; gap: 6px; align-items: center; }
+.part .top input { flex: 1; margin: 0; }
+.part .top button { width: 40px; min-height: 44px; padding: 0; color: var(--dim); }
+.part .top button.danger { color: #ff7b6b; }
+.part .two { display: flex; gap: 8px; }
+.part .two label { flex: 1; }
+.part .what { font-size: 14px; color: var(--dim); min-height: 1.2em; }
+.part .what.bad { color: #ff7b6b; }
