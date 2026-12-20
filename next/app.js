@@ -1,4 +1,4 @@
-import { checkSetlist, clicks, formatSetlist, isSteady, sections } from "./song.js";
+import { bars, checkSetlist, clicks, formatSetlist, isSteady, parseBars } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -19,7 +19,7 @@ const store = {
   },
 };
 let setlist = store.get("setlist", null);
-let settings = { mode: "stage", countIn: 1, volume: 80, link: "", bandCode: "", bandRole: "", ...store.get("settings", {}) };
+let settings = { mode: "stage", countIn: 1, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
 const songs = () => (setlist ? setlist.songs : []);
 const following = () => band.role === "follower";
@@ -41,6 +41,24 @@ function toast(text, ms = 3500) {
 }
 
 const onStage = () => settings.mode === "stage";
+
+// Practice: the map page of a song with a tempo map. There you pick the bar Start plays
+// from, or a range of bars to loop. The pick goes back to the start when the song changes.
+let mapOpen = false;
+let pick = { song: null, from: 1, loopTo: null, waiting: false };   // waiting: loop has its first bar, needs the last
+function picked() {
+  const s = songs()[current];
+  if (pick.song !== s) pick = { song: s, from: 1, loopTo: null, waiting: false };
+  return pick;
+}
+// "From bar 5 · Verse", "Loop bars 9–14", or "" when Start plays the whole song.
+function pickText(s) {
+  const p = picked();
+  if (onStage() || isSteady(s) || (p.from === 1 && p.loopTo === null)) return "";
+  if (p.loopTo !== null) return p.loopTo === p.from ? `Loop bar ${p.from}` : `Loop bars ${p.from}–${p.loopTo}`;
+  const name = sectionName(s, bars(s)[p.from - 1].part);
+  return `From bar ${p.from}` + (name ? ` · ${name}` : "");
+}
 const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${s.beats} beats` : `Tempo map · starts at ${s.parts[0].bpm} bpm`);
 
 // ---- screen
@@ -52,8 +70,9 @@ function render() {
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
+  if (mapOpen && (!has || onStage() || isSteady(song()))) mapOpen = false;
+  document.body.classList.toggle("mapview", mapOpen);
   $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = has;
-  $("sections").hidden = !has;
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
@@ -61,14 +80,17 @@ function render() {
   $("next").disabled = player.playing || current >= songs().length - 1;
   $("edit").disabled = player.playing;
   $("add").disabled = player.playing;
-  $("update").disabled = player.playing;
+  $("open").disabled = player.playing;
   if (!has) return;
 
   const s = song();
   shareSong(s);
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
-  if (!player.playing) { $("info").textContent = summary(s); drawDots(null); }
+  const p = picked(), text = pickText(s);
+  $("info").className = text && p.loopTo !== null ? "loop" : text && !player.playing ? "pick" : "";
+  if (!player.playing) { $("info").textContent = text || summary(s); drawDots(null); }
+  $("mapBtn").disabled = isSteady(s);
   const upNext = (label, i) => (i < songs().length ? `${label}: ${i + 1}. ${songs()[i].name}` : "");
   $("next1").textContent = upNext("Next", current + 1) || "Last song";
   $("next2").textContent = upNext("Then", current + 2);
@@ -83,22 +105,78 @@ function render() {
     return li;
   }));
 
-  $("sections").replaceChildren(...sections(s).map((sec) => {
-    const b = document.createElement("button");
-    b.innerHTML = `<span></span><small>${sec.bpm} bpm</small>`;
-    b.firstChild.textContent = sec.name;
-    b.onclick = () => play(sec.index);
-    return b;
-  }));
+  if (mapOpen) renderMap(s);
 }
+
+// The map page: the bars of the song, by section. Tap a bar or a section name to pick.
+let barButtons = [];
+function renderMap(s) {
+  const p = picked(), loop = p.loopTo !== null;
+  $("loop").checked = loop;
+  // a section starts at each named part; a part without a name belongs to the one before it
+  const groups = [];
+  for (const b of bars(s)) {
+    const part = s.parts[b.part];
+    if (!groups.length || (b.part !== groups.at(-1).part && part.name)) {
+      groups.push({ part: b.part, name: part.name || "Start", bpm: part.to === undefined ? `${part.bpm} bpm` : `${part.bpm}→${part.to}`, bars: [] });
+    }
+    groups.at(-1).bars.push(b);
+  }
+  const choose = (from, to) => {
+    if (player.playing) return;
+    if (!loop) p.from = from;
+    else if (to !== from) { p.from = from; p.loopTo = to; p.waiting = false; }        // a section
+    else if (p.waiting) { p.loopTo = Math.max(p.from, from); p.from = Math.min(p.from, from); p.waiting = false; }
+    else { p.from = p.loopTo = from; p.waiting = true; }
+    render();
+  };
+  barButtons = [];
+  const out = [];
+  if (loop && (p.waiting || p.loopTo === p.from)) {
+    const hint = document.createElement("p");
+    hint.className = "hint"; hint.textContent = p.waiting ? "Tap the last bar of the loop" : "Tap the first bar of the loop, then the last";
+    out.push(hint);
+  }
+  for (const g of groups) {
+    const first = g.bars[0].bar, last = g.bars.at(-1).bar;
+    const h = document.createElement("h3");
+    h.innerHTML = `<span></span><small>${g.bpm}</small>`;
+    h.firstChild.textContent = g.name;
+    h.classList.toggle("on", !loop && p.from >= first && p.from <= last);
+    h.onclick = () => choose(first, last);
+    const grid = document.createElement("div");
+    grid.className = "grid";
+    for (const b of g.bars) {
+      const btn = document.createElement("button");
+      btn.innerHTML = `${b.bar}<small>${b.beats}</small>`;
+      btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
+      btn.onclick = () => choose(b.bar, b.bar);
+      barButtons[b.bar] = btn;
+      grid.append(btn);
+    }
+    out.push(h, grid);
+  }
+  $("bars").replaceChildren(...out);
+  nowBar = 0;
+}
+$("mapBtn").onclick = () => { mapOpen = true; render(); scrollTo(0, 0); };
+$("mapBack").onclick = () => { mapOpen = false; render(); };
+$("loop").onchange = (e) => {
+  const p = picked();
+  if (e.target.checked) p.loopTo = p.from;      // a loop of the start bar, until you tap the first and the last bar
+  else { p.loopTo = null; p.waiting = false; }
+  render();
+};
 
 // Follower: show the leader's song; the leader starts and stops it.
 function renderFollower() {
   const s = leaderSong;
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
+  document.body.classList.remove("mapview");
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
   $("now").hidden = false;
+  $("info").className = "";
   $("vol").value = settings.volume;
   $("pos").textContent = "Following the leader";
   $("title").textContent = s ? s.name : "Waiting for the leader";
@@ -128,6 +206,7 @@ function sectionName(s, part) {
   return "";
 }
 
+let nowBar = 0;   // the bar framed on the map page
 function frame() {
   if (player.playing) {
     const c = player.current();
@@ -136,6 +215,12 @@ function frame() {
       const where = c.countIn ? "Count-in" : [sectionName(s, c.part), `bar ${c.bar}`].filter(Boolean).join(" · ");
       $("info").textContent = `${where} · ${Math.round(c.bpm)} bpm`;
       drawDots(c);
+    }
+    const bar = c && mapOpen ? c.bar : 0;
+    if (bar !== nowBar) {
+      if (barButtons[nowBar]) barButtons[nowBar].classList.remove("now");
+      if (barButtons[bar]) barButtons[bar].classList.add("now");
+      nowBar = bar;
     }
   }
   requestAnimationFrame(frame);
@@ -153,10 +238,13 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && (player.playing || band.role)) keepAwake(true);
 });
 
-async function play(from = 0) {
+async function play() {
   try { await player.init(); } catch (e) { toast("Could not start audio: " + e.message); return; }
   const s = song();
-  const countInBars = Number(settings.countIn);
+  // on stage a song always plays whole; in practice from the bar or the loop picked on the map page
+  const p = onStage() ? { from: 1, loopTo: null } : picked();
+  p.waiting = false;
+  const opts = { from: p.from, loopTo: p.loopTo, countInBars: Number(settings.countIn) };
   const ended = () => {
     // the song ended: on stage, get the next song ready
     lastStart = null;
@@ -167,12 +255,12 @@ async function play(from = 0) {
     // start a little later, so the followers get the message in time
     // (also with no follower yet: one that links during the song joins in)
     const at = band.now() + 400;
-    lastStart = { k: "start", song: s, from, countInBars, at };
-    log(`start "${s.name}" from part ${from} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
+    lastStart = { k: "start", song: s, ...opts, at };
+    log(`start "${s.name}" from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
     band.send(lastStart);
-    player.start(clicks(s, { from, countInBars }), ended, () => at);
+    player.start(clicks(s, opts), ended, () => at);
   } else {
-    player.start(clicks(s, { from, countInBars }), ended);
+    player.start(clicks(s, opts), ended);
   }
   keepAwake(true);
   render();
@@ -197,7 +285,7 @@ function onHold(el, action) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
-$("play").onclick = () => (player.playing ? stop() : play(0));
+$("play").onclick = () => (player.playing ? stop() : play());
 // The line under the top bar opens the Band screen: the link details, and the QR codes with no internet.
 $("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
@@ -250,32 +338,14 @@ async function saveFile() {
   a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-// One tap: download the set list from the saved link. Keeps the selected song if it is still there.
-async function updateFromLink() {
-  if (!settings.link) { toast("Add the set list link in Settings (⚙) first"); return; }
-  try {
-    const sep = settings.link.includes("?") ? "&" : "?";
-    const res = await fetch(`${settings.link}${sep}t=${Date.now()}`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`The link answered ${res.status}`);
-    const data = checkSetlist(JSON.parse(await res.text()));
-    const name = song() && song().name;
-    setlist = data;
-    current = Math.max(0, songs().findIndex((s) => s.name === name));
-    saveAll(); render();
-    toast(`Updated: ${data.songs.length} songs`);
-  } catch (err) {
-    toast("Could not update. Your set list is unchanged.\n" + err.message, 8000);
-  }
-}
-$("update").onclick = updateFromLink;
-$("emptyLink").onclick = () => { openSettings(); $("link").focus(); };
+$("open").onclick = pickFile;
+$("save").onclick = saveFile;
 $("emptyLoad").onclick = pickFile;
 $("emptyExample").onclick = loadExample;
 
 // ---- settings
 async function openSettings() {
   $("countIn").value = String(settings.countIn);
-  $("link").value = settings.link;
   $("bandCode").value = settings.bandCode;
   renderRole();
   $("settings").showModal();
@@ -323,13 +393,7 @@ async function updateApp() {
 }
 $("settingsBtn").onclick = openSettings;
 $("updateApp").onclick = updateApp;
-$("link").onchange = (e) => {
-  settings.link = e.target.value.trim(); saveAll();
-  if (settings.link && !setlist) updateFromLink();
-};
 $("countIn").onchange = (e) => { settings.countIn = Number(e.target.value); saveAll(); };
-$("load").onclick = () => { $("settings").close(); pickFile(); };
-$("save").onclick = saveFile;
 $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
@@ -368,9 +432,9 @@ function followStart(m) {
   if (band.err === null) { waitingStart = m; log("start waits for the clock"); return; }
   waitingStart = null;
   leaderSong = m.song;
-  log(`start "${m.song.name}" from part ${m.from} at ${m.at.toFixed(0)} (offset ${band.offset.toFixed(1)} ±${band.err}, sound ${player.ctx && player.ctx.state})`);
+  log(`start "${m.song.name}" from bar ${m.from}${m.loopTo ? `, loop to ${m.loopTo}` : ""} at ${m.at.toFixed(0)} (offset ${band.offset.toFixed(1)} ±${band.err}, sound ${player.ctx && player.ctx.state})`);
   player.init().catch(() => {});      // wake the audio if the phone paused it
-  player.start(clicks(m.song, { from: m.from, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
+  player.start(clicks(m.song, { from: m.from, loopTo: m.loopTo, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
   render();
 }
 
@@ -518,17 +582,97 @@ $("scan").onclick = async () => {
   render();
 };
 
-// ---- edit a song (practice mode)
+// ---- edit a song (practice mode). The editor changes a copy (draft); Save puts it in the set list.
+let draft = null;
 function openEditor() {
-  const s = song();
-  $("edTitle").textContent = "Edit song";
-  $("edName").value = s.name;
-  $("edSteady").hidden = !isSteady(s);
-  $("edMapNote").hidden = isSteady(s);
-  if (isSteady(s)) { $("edBpm").value = s.bpm; $("edBeats").value = s.beats; }
+  draft = structuredClone(song());
+  $("edName").value = draft.name;
   $("edError").textContent = "";
+  renderEditor();
   $("editor").showModal();
+  document.activeElement.blur();
 }
+function renderEditor() {
+  const steady = isSteady(draft);
+  for (const b of $("edType").children) b.classList.toggle("on", (b.dataset.type === "steady") === steady);
+  $("edSteady").hidden = !steady; $("edMap").hidden = steady;
+  if (steady) { $("edBpm").value = draft.bpm; $("edBeats").value = draft.beats; return; }
+  $("edCountIn").value = draft.countIn ?? "";
+  $("edParts").replaceChildren(...draft.parts.map(partCard));
+  showBarNumbers();
+}
+// One part of a tempo map: name, bpm, the bpm it ends at (a ramp), and its bars.
+function partCard(p, j) {
+  const div = document.createElement("div");
+  div.className = "part";
+  div.innerHTML = `<div class="top"><input data-k="name" placeholder="Name (optional)" autocomplete="off">`
+    + `<button data-by="-1" aria-label="Move part up">↑</button><button data-by="1" aria-label="Move part down">↓</button><button class="danger" aria-label="Delete part">✕</button></div>`
+    + `<div class="two"><label>bpm <input data-k="bpm" type="number" inputmode="decimal"></label>`
+    + `<label>Ends at bpm <input data-k="to" type="number" inputmode="decimal" placeholder="same"></label></div>`
+    + `<label>Bars <input data-k="bars" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="4x8"></label>`
+    + `<div class="what"></div>`;
+  for (const input of div.querySelectorAll("input")) {
+    const k = input.dataset.k;
+    input.value = p[k] ?? "";
+    input.oninput = () => {
+      const v = input.value.trim();
+      if (!v) delete p[k];
+      else p[k] = k === "bpm" || k === "to" ? Number(v) : v;
+      showBarNumbers();
+    };
+  }
+  const parts = draft.parts;
+  for (const b of div.querySelectorAll("[data-by]")) {
+    const to = j + Number(b.dataset.by);
+    b.disabled = to < 0 || to >= parts.length;
+    b.onclick = () => { [parts[j], parts[to]] = [parts[to], parts[j]]; renderEditor(); };
+  }
+  const del = div.querySelector(".danger");
+  del.disabled = parts.length === 1;
+  del.onclick = () => { parts.splice(j, 1); renderEditor(); };
+  return div;
+}
+// Under each part's bars: how many, and their bar numbers in the song. Or what is wrong.
+function showBarNumbers() {
+  let n = 0;
+  [...$("edParts").children].forEach((div, j) => {
+    const what = div.querySelector(".what");
+    try {
+      if (!draft.parts[j].bars) throw new Error("Type the bars, like 4x8");
+      const count = parseBars(draft.parts[j].bars).length;
+      // after a wrong part the bar numbers are unknown: only the count
+      what.textContent = `${count} bar${count > 1 ? "s" : ""}` + (Number.isNaN(n) ? "" : count === 1 ? ` · bar ${n + 1}` : ` · bars ${n + 1}–${n + count}`);
+      what.classList.remove("bad");
+      n += count;
+    } catch (e) { what.textContent = e.message; what.classList.add("bad"); n = NaN; }
+  });
+}
+$("edName").oninput = (e) => { draft.name = e.target.value; };
+$("edBpm").oninput = (e) => { draft.bpm = Number(e.target.value); };
+$("edBeats").oninput = (e) => { draft.beats = Number(e.target.value); };
+$("edCountIn").oninput = (e) => { const v = e.target.value.trim(); if (v) draft.countIn = v; else delete draft.countIn; };
+// Steady ⇄ Tempo map. A steady song becomes one part of 8 bars; a map becomes its first bpm and bar.
+for (const b of $("edType").children) {
+  b.onclick = () => {
+    const toSteady = b.dataset.type === "steady";
+    if (toSteady === isSteady(draft)) return;
+    if (toSteady) {
+      const first = draft.parts[0];
+      let beats = 4;
+      try { beats = parseBars(first.bars)[0].beats; } catch {}
+      draft = { name: draft.name, bpm: first.bpm || 120, beats };
+    } else {
+      draft = { name: draft.name, parts: [{ name: "Part 1", bpm: draft.bpm || 120, bars: `${draft.beats || 4}x8` }] };
+    }
+    renderEditor();
+  };
+}
+$("edAddPart").onclick = () => {
+  const last = draft.parts.at(-1);
+  draft.parts.push({ bpm: last.to ?? last.bpm ?? 120, bars: "4x4" });
+  renderEditor();
+  $("edParts").lastChild.scrollIntoView({ block: "center" });
+};
 function move(by) {
   const to = current + by;
   if (to < 0 || to >= songs().length) return;
@@ -547,9 +691,12 @@ $("edDelete").onclick = () => {
   saveAll(); $("editor").close(); render();
 };
 $("edSave").onclick = () => {
-  const s = { ...song(), name: $("edName").value.trim() };
-  if (isSteady(s)) { s.bpm = Number($("edBpm").value); s.beats = Number($("edBeats").value); }
-  try { checkSetlist({ songs: [s] }); } catch (e) { $("edError").textContent = e.message.replace(/^Song 1 \([^)]*\): /, ""); return; }
+  // the keys in the usual order, so the saved file stays easy to read
+  const d = draft, name = d.name.trim();
+  const part = (p) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars });
+  const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats }
+    : { name, ...(d.countIn !== undefined ? { countIn: d.countIn } : {}), parts: d.parts.map(part) };
+  try { checkSetlist({ songs: [s] }); } catch (e) { $("edError").textContent = e.message.replace(/^Song 1 \([^)]*\)(: |, )/, ""); return; }
   songs()[current] = s; saveAll(); $("editor").close(); render();
 };
 $("add").onclick = () => {

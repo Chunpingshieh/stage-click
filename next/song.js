@@ -52,25 +52,41 @@ export function checkSetlist(data) {
   return data;
 }
 
-// Parts you can jump to: the ones with a name.
-export function sections(song) {
-  if (isSteady(song)) return [];
-  return song.parts.map((p, index) => ({ name: p.name, index, bpm: p.bpm })).filter((s) => s.name);
+// Every bar of a song with a tempo map, numbered from 1: {bar, part, beats, rest, bpms}.
+// bpms: the bpm of each click. A ramp changes the bpm evenly per click, from bpm
+// (first click of the part) to "to" (last click of the part).
+export function bars(song) {
+  const out = [];
+  song.parts.forEach((p, part) => {
+    const list = parseBars(p.bars);
+    const n = list.reduce((s, b) => s + b.beats, 0);
+    const to = p.to === undefined ? p.bpm : p.to;
+    const bpmAt = (i) => (n > 1 ? p.bpm + ((to - p.bpm) * i) / (n - 1) : p.bpm);
+    let i = 0;
+    for (const b of list) {
+      out.push({ bar: out.length + 1, part, beats: b.beats, rest: b.rest, bpms: Array.from({ length: b.beats }, (_, k) => bpmAt(i + k)) });
+      i += b.beats;
+    }
+  });
+  return out;
 }
 
 // Every click of the song, in order: {t, accent, countIn, part, bar, beat, beats, bpm}.
 // t is in seconds from the first click. A steady song never ends.
-//   from:        part to start at (0 = the start)
-//   countInBars: count-in for songs without their own (when starting from 0)
-// Starting at a later part always gives 1 count-in bar at that part's tempo.
-export function* clicks(song, { from = 0, countInBars = 1 } = {}) {
+//   from:        bar to start at (1 = the start)
+//   loopTo:      when set, play bars from..loopTo again and again, with no count-in between
+//   countInBars: count-in for songs without their own (when starting at bar 1)
+// Starting at a later bar always gives 1 count-in bar at that bar's tempo.
+export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {}) {
   const steady = isSteady(song);
-  const firstBpm = steady ? song.bpm : song.parts[from].bpm;
-  const firstBeats = steady ? song.beats : parseBars(song.parts[from].bars)[0].beats;
+  const all = steady ? null : bars(song);
+  if (!steady) from = Math.min(Math.max(1, from), all.length);
+  const first = steady ? { beats: song.beats, bpms: [song.bpm] } : all[from - 1];
+  const firstBpm = first.bpms[0];
   let countIn;
-  if (from > 0) countIn = [{ beats: firstBeats, rest: 0 }];
+  if (from > 1) countIn = [{ beats: first.beats, rest: 0 }];
   else if (!steady && song.countIn !== undefined) countIn = parseBars(song.countIn);
-  else countIn = Array.from({ length: countInBars }, () => ({ beats: firstBeats, rest: 0 }));
+  else countIn = Array.from({ length: countInBars }, () => ({ beats: first.beats, rest: 0 }));
 
   let t = 0;
   for (const bar of countIn) {
@@ -90,26 +106,17 @@ export function* clicks(song, { from = 0, countInBars = 1 } = {}) {
     }
   }
 
-  let bar = 1;
-  for (let j = 0; j < from; j++) bar += parseBars(song.parts[j].bars).length;
-  for (let j = from; j < song.parts.length; j++) {
-    const p = song.parts[j];
-    const bars = parseBars(p.bars);
-    const n = bars.reduce((s, b) => s + b.beats, 0);
-    const to = p.to === undefined ? p.bpm : p.to;
-    // a ramp changes the bpm evenly per click, from bpm (first click) to "to" (last click)
-    const bpmAt = (i) => (n > 1 ? p.bpm + ((to - p.bpm) * i) / (n - 1) : p.bpm);
-    let i = 0;
-    for (const b of bars) {
-      for (let beat = 0; beat < b.beats; beat++, i++) {
-        const bpm = bpmAt(i);
-        yield { t, accent: beat === 0, countIn: false, part: j, bar, beat, beats: b.beats, bpm };
-        t += 60 / bpm;
+  const last = loopTo ? Math.min(Math.max(from, loopTo), all.length) : all.length;
+  do {
+    for (let k = from - 1; k < last; k++) {
+      const b = all[k];
+      for (let beat = 0; beat < b.beats; beat++) {
+        yield { t, accent: beat === 0, countIn: false, part: b.part, bar: b.bar, beat, beats: b.beats, bpm: b.bpms[beat] };
+        t += 60 / b.bpms[beat];
       }
-      t += (b.rest * 60) / bpmAt(i - 1);
-      bar++;
+      t += (b.rest * 60) / b.bpms[b.beats - 1];
     }
-  }
+  } while (loopTo);
 }
 
 // One line per song and per part, so the saved file stays easy to read.
