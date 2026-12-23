@@ -50,6 +50,13 @@ export function checkSetlist(data) {
       checkBpm(p.bpm, pw);
       if (p.to !== undefined) checkBpm(p.to, pw + ', "to"');
       try { parseBars(p.bars); } catch (e) { throw new Error(`${pw}: ${e.message}`); }
+      if (p.lines !== undefined && !/^\s*[1-9]\d*(\s+[1-9]\d*)*\s*$/.test(String(p.lines))) throw new Error(`${pw}: "lines" must be numbers of bars, like "4 4 2 6"`);
+      if (p.tags !== undefined) {
+        if (!p.tags || typeof p.tags !== "object" || Array.isArray(p.tags)) throw new Error(`${pw}: "tags" must be like {"8": "fill"}`);
+        for (const [k, v] of Object.entries(p.tags)) {
+          if (!/^[1-9]\d*$/.test(k) || typeof v !== "string") throw new Error(`${pw}: tag "${k}" must be a bar number with a text, like "8": "fill"`);
+        }
+      }
     });
   });
   return data;
@@ -71,6 +78,19 @@ export function bars(song) {
       i += b.beats;
     }
   });
+  return out;
+}
+
+// How many bars each line of a section shows on the map page.
+// "lines" (like "4 2 6") sets them; bars past it, or all bars without it, go 4 to a line.
+export function lineLengths(lines, count) {
+  const out = [];
+  let left = count;
+  for (const n of String(lines ?? "").trim().split(/\s+/).filter(Boolean).map(Number)) {
+    if (left <= 0) break;
+    out.push(Math.min(n, left)); left -= n;
+  }
+  while (left > 0) { out.push(Math.min(4, left)); left -= 4; }
   return out;
 }
 

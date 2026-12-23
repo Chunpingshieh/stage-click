@@ -83,11 +83,19 @@ body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add)
 #bars h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 6px; font-size: 17px; font-weight: 600; }
 #bars h3 small { color: var(--dim); font-weight: 400; font-size: 15px; }
 #bars h3.on { color: var(--accent); }
-#bars .grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-#bars .grid button { min-height: 48px; padding: 4px 0 2px; border-radius: 10px; line-height: 1.1; }
+#mapTools { display: flex; gap: 8px; align-items: stretch; margin: 8px 0 0; }
+#mapTools .switch { flex: 1; margin: 0; }
+#mapTools button { flex: 1; min-height: 0; padding: 6px 10px; white-space: nowrap; }
+#mapTools button.on { border-color: var(--accent); color: var(--accent); }
+/* One row per line of music; the beats are big, the bar number (or the tag) small. */
+#bars .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+#bars .grid button { min-width: 0; min-height: 52px; padding: 4px 3px 4px; border-radius: 10px; line-height: 1.1; }
+#bars .grid b { display: block; font-size: 24px; font-weight: 600; }
 #bars .grid small { display: block; font-size: 11px; color: var(--dim); }
+#bars .grid small.tag { margin-top: 2px; background: var(--text); color: #111; border-radius: 9px; font-weight: 700; line-height: 17px; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bars .grid button.start { background: var(--accent); border-color: var(--accent); color: #111; }
 #bars .grid button.start small { color: #3a2a00; }
+#bars .grid button.start small.tag { background: #111; color: var(--text); }
 #bars .grid button.in { background: #20406a; border-color: #2f6fb5; }
 #bars .grid button.now { outline: 3px solid #fff; outline-offset: -1px; }
 
