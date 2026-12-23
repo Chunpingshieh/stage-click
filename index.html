@@ -22,7 +22,12 @@
   <button id="bandBtn" class="practice-only">Band</button>
   <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
   <button id="toPractice" class="stage-only hold">Practice (hold)</button>
-  <button id="mapBack" class="map-only">‹ Songs</button>
+  <button id="songBack" class="song-only">‹ Songs</button>
+  <div id="viewSeg" class="seg song-only">
+    <button data-view="play">▶ Play</button>
+    <button data-view="edit">✎ Edit</button>
+  </div>
+  <button id="undo" class="edit-only" aria-label="Undo">↶</button>
 </header>
 <div id="bandBar" hidden></div>
 
@@ -33,20 +38,37 @@
     <button id="play" class="leader-only">Start</button>
     <div class="row leader-only">
       <button id="prev">◀ Prev</button>
-      <button id="edit" class="practice-only">Edit</button>
-      <button id="mapBtn" class="practice-only">Map</button>
+      <button id="songBtn" class="practice-only">Song</button>
       <button id="next">Next ▶</button>
     </div>
     <div id="upnext" class="stage-only leader-only"><div id="next1"></div><div id="next2"></div></div>
-    <div id="mapTools" class="map-only">
-      <label class="switch"><span>Loop <small id="loopHint"></small></span><input type="checkbox" id="loop"></label>
-      <button id="mapEdit">✎ Lines &amp; tags</button>
+    <!-- Song view, Play: pick a bar to start at, or bars to loop -->
+    <label id="loopSwitch" class="switch song-only"><span>Loop <small id="loopHint"></small></span><input type="checkbox" id="loop"></label>
+    <!-- Song view, Edit: the tools for a song with a tempo map -->
+    <div id="tools" class="edit-only">
+      <div id="toolSeg" class="seg">
+        <button data-tool="lines">⏎ Lines</button>
+        <button data-tool="tags">🏷 Tags</button>
+        <button data-tool="bars">✏️ Bars</button>
+      </div>
+      <div id="brush">
+        <input id="brushText" autocomplete="off" placeholder="Tag text">
+        <div id="brushColors" class="colors" role="group" aria-label="Tag color"></div>
+      </div>
+      <div id="chips"></div>
+      <div id="barTools">
+        <span id="barLabel"></span>
+        <span class="step"><button id="beatsDown" aria-label="Fewer beats">−</button><span id="beatsVal"></span><button id="beatsUp" aria-label="More beats">+</button></span>
+        <span class="step"><button id="restDown" aria-label="Less rest">−</button><span id="restVal"></span><button id="restUp" aria-label="More rest">+</button></span>
+        <button id="copyBar" aria-label="Copy bar">⧉</button>
+        <button id="delBar" class="danger" aria-label="Delete bar">🗑</button>
+      </div>
     </div>
   </section>
 
   <!-- Practice: the part below the song scrolls on its own; the part above always stays. -->
   <div id="scroller">
-  <div id="bars" class="map-only"></div>
+  <div id="bars" class="song-only"></div>
 
   <ol id="list" class="practice-only leader-only"></ol>
   <div id="files" class="row practice-only leader-only">
@@ -66,15 +88,6 @@
 <dialog id="settings">
   <h2>Settings</h2>
   <label>Volume <input type="range" id="vol" min="0" max="100"></label>
-  <label>Count-in for songs without their own
-    <select id="countIn">
-      <option value="0">None</option>
-      <option value="1">1 bar</option>
-      <option value="2">2 bars</option>
-    </select>
-  </label>
-  <label class="check"><input type="checkbox" id="jumpCountIns"> Count-ins at tempo jumps (beta)</label>
-  <p class="small">Plays the count-in a part has in the editor ("Count-in over the part before") on top of the clicks before it. Each phone has its own switch.</p>
   <button id="example" class="wide">Load the example set list</button>
   <div id="bandSetup">
     <h3>Band</h3>
@@ -106,47 +119,36 @@
   <button id="bandClose" class="wide">Close</button>
 </dialog>
 
-<dialog id="barEd">
-  <h2 id="beTitle">Bar</h2>
-  <p id="beWhere" class="small"></p>
-  <label class="check"><input id="beLine" type="checkbox"> New line starts here</label>
-  <label>Tag <input id="beTag" autocomplete="off" placeholder="like 🥁 fill"></label>
-  <div id="beColors" role="group" aria-label="Tag color"></div>
-  <div class="row">
-    <button id="beCancel">Cancel</button>
-    <button id="beDone" class="primary">Done</button>
+<dialog id="ciSheet" class="sheet">
+  <h2>Count-in</h2>
+  <p class="small">For this song, when Start plays from the top.</p>
+  <div id="ciSeg" class="seg">
+    <button data-ci="0">None</button>
+    <button data-ci="1">1 bar</button>
+    <button data-ci="2">2 bars</button>
+    <button data-ci="bars">Bars…</button>
   </div>
+  <label id="ciBarsRow">Count-in bars, like 4 or 3 3 <input id="ciBars" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <div id="jumpRow">
+    <label class="check"><input type="checkbox" id="jumpCountIns"> Count-ins at tempo jumps <span class="beta">beta</span></label>
+    <p class="small">Plays each part's "count-in over the part before" (Edit → ✏️ Bars → tap a bpm). This phone only.</p>
+  </div>
+  <button id="ciDone" class="wide">Done</button>
 </dialog>
 
-<dialog id="editor">
-  <h2 id="edTitle">Edit song</h2>
-  <label>Name <input id="edName" autocomplete="off"></label>
-  <div id="edType" class="seg">
+<dialog id="songSheet" class="sheet">
+  <h2>Song</h2>
+  <label>Name <input id="songName" autocomplete="off"></label>
+  <div id="songType" class="seg">
     <button data-type="steady">Steady</button>
     <button data-type="map">Tempo map</button>
   </div>
-  <div id="edSteady">
-    <label>bpm <input id="edBpm" type="number" inputmode="decimal" min="20" max="600" step="1"></label>
-    <label>Beats per bar <input id="edBeats" type="number" inputmode="numeric" min="1" max="32" step="1"></label>
-    <label class="check"><input id="edNoAccent" type="checkbox"> No accent</label>
-    <p class="small">Every click sounds the same, count-in too. Beats per bar still sets the count-in length.</p>
-  </div>
-  <div id="edMap">
-    <label>Count-in bars <input id="edCountIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="empty: the count-in setting"></label>
-    <div id="edParts"></div>
-    <button id="edAddPart" class="wide">+ Add part</button>
-    <p class="small">Bars: <b>4</b> = one 4-beat bar, <b>4x8</b> = eight of them, <b>r2</b> = 2 beats of rest after a bar.</p>
-  </div>
   <div class="row">
-    <button id="edUp">Move up</button>
-    <button id="edDown">Move down</button>
+    <button id="songUp">Move up</button>
+    <button id="songDown">Move down</button>
   </div>
-  <button id="edDelete" class="wide danger">Delete song</button>
-  <p id="edError" class="error"></p>
-  <div class="row">
-    <button id="edCancel">Cancel</button>
-    <button id="edSave" class="primary">Save</button>
-  </div>
+  <button id="songDelete" class="wide danger">Delete song</button>
+  <button id="songDone" class="wide">Done</button>
 </dialog>
 
 <input type="file" id="file" hidden>

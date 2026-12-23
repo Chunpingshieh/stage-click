@@ -13,8 +13,15 @@ When you come back from another app and the click is silent, tap the screen (or 
 ## Modes
 
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. Start/Stop, Prev/Next and the top bar buttons act the moment the finger lands, not when it lifts. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
-- **Practice**: Start/Stop with one tap, the full song list, Settings (⚙, with the volume), and the Stage/Practice switch. The song and its buttons stay at the top; only the list below scrolls, and it scrolls by itself to the current song. You can edit, add, move or delete songs, tempo maps included (Edit, then Steady or Tempo map).
-- **Map page** (Practice → Map, for songs with a tempo map): the bars of the song by section. Tap a bar or a section name to pick where Start plays from; nothing plays until Start. Turn on Loop, then tap the first and the last bar (or a section name) to play those bars again and again until Stop. A later start gets 1 count-in bar at that bar's tempo; a loop repeats with no count-in. Only the bars scroll: the map opens at the picked section, and while a song plays it scrolls to each new section. The pick shows under the song name, and goes back to the start of the song when you pick another song. On stage a song always plays whole. Each bar shows its beats big and its bar number small. A section starts a new line every 4 bars, so the lines show the phrases. Tap "✎ Lines & tags", then tap a bar to start a new line there (turn it off to join two lines) or to give it a tag (any short text, emoji too, like "🥁 fill"). Pick one of 6 colors for the tag. It fills the bottom of the bar with that color, in place of the bar number. Tap "✎ Done" to pick bars again. Lines and tags are saved in the set list, so save the file to keep them before you update from a link.
+- **Practice**: Start/Stop with one tap, the full song list, Settings (⚙, with the volume), and the Stage/Practice switch. The song and its buttons (◀ Prev · Song · Next ▶) stay at the top; only the list below scrolls, and it scrolls by itself to the current song. **+ Add song** adds a steady song and opens it in Edit.
+- **Song view** (Practice → Song): one song, in two modes. ‹ Songs goes back to the list.
+  - **▶ Play**: the bars of the song by section. Tap a bar or a section name to pick where Start plays from; nothing plays until Start. Turn on Loop, then tap the first and the last bar (or a section name) to play those bars again and again until Stop. A later start gets 1 count-in bar at that bar's tempo; a loop repeats with no count-in. Only the bars scroll: the view opens at the picked section, and while a song plays it scrolls to each new section. The pick shows under the song name, and goes back to the start of the song when you pick another song. On stage a song always plays whole. Each bar shows its beats big and its bar number small (and "r2" in the corner for 2 beats of rest after it). A section starts a new line every 4 bars, so the lines show the phrases. A steady song has no bars to pick.
+  - **✎ Edit**: every change saves at once. **↶** takes back the last change, again and again (up to 50); the steps are gone when you leave the song view. On top of the bars: **Count-in** (None, 1 bar, 2 bars, or bars typed, like "3 3"; with the switch "Count-ins at tempo jumps (beta)" for this phone) and **Song** (name, steady or tempo map, move up or down, delete). A steady song shows its bpm, beats per bar and No accent there too. A song with a tempo map has 3 tools:
+    - **⏎ Lines**: tap a bar to start a new line there, tap it again to join the lines back.
+    - **🏷 Tags**: type a tag (any short text, emoji too, like "🥁 fill") and pick one of 6 colors, then tap bars to put it on; tap again to take it off. The tag fills the bottom of the bar with its color, in place of the bar number. The song's tags show as chips: tap one to use it again.
+    - **✏️ Bars**: tap a bar, then use the row on top: beats − +, rest after it − +, ⧉ copy (the same bar after it) and 🗑 delete. Each part has its own head: tap the name to rename it (no name joins it to the section before), tap the bpm for bpm, "Speed change to", "Count-in over the part before" (beta) and Delete part. Hold a bar for a moment, then drag it to move it, also into another part; its tag moves with it. Hold ☰ and drag to move a whole part. **+ Add part** adds a part at the end.
+
+  Edits stay on the phone until you save the file, so save it before you update from a link.
 
 ## Band: every phone plays the click
 
@@ -55,16 +62,16 @@ A JSON file. `bpm` always means clicks per minute.
 ]}
 ```
 
+- `countIn`: optional, for any song. `0`, `1` or `2` (a number): that many count-in bars, as long as the first bar. Or bars written like `bars` (a text, like `"3 3"`, songs with a tempo map). Without it: 1 bar. The count-in plays at the first bar's bpm.
 - **Steady song**: `bpm` and `beats` (clicks per bar). It clicks until you press Stop.
   - `"accent": false`: optional. Every click sounds the same, count-in too, for songs whose bar shifts in the middle. `beats` still sets the count-in length. The screen shows one dot that blinks on every click.
 - **Song with a tempo map**: a list of `parts`, played in order. It stops by itself after the last bar.
   - `bars`: bars separated by spaces. `5` is a bar of 5 clicks. `5x8` is 8 such bars. `r3.5` adds 3.5 beats of silence after the bar before it.
   - `to`: makes the part a ramp. The bpm changes evenly per click, from `bpm` on the first click to `to` on the last.
-  - `name`: optional. Named parts are the sections on the map page. A part without a name belongs to the named part before it.
-  - `lines`: optional, on a section's first part. How many bars each line of the map page shows, like `"4 4 2 6"`. Bars past it, or all bars without it, go 4 to a line.
+  - `name`: optional. Named parts are the sections of the song view. A part without a name belongs to the named part before it.
+  - `lines`: optional, on a section's first part. How many bars each line of the song view shows, like `"4 4 2 6"`. Bars past it, or all bars without it, go 4 to a line.
   - `tags`: optional, on a section's first part. Short texts for bars, by bar number inside the section: `{"8": "🥁 fill"}` tags the section's 8th bar. A plain text is white; for a color write `{"8": {"text": "🥁 fill", "color": "purple"}}` (white, red, yellow, green, blue or purple).
-  - `countIn`: optional, written like `bars`, played at the first part's bpm. Without it, the count-in setting is used (0, 1 or 2 bars).
-  - `countIn` on a later part (beta): optional, written like `bars`. Count-in clicks at this part's bpm play on top of the clicks before it and end where this part starts, so a tempo jump gets counted in. They add no time. They play only when Settings (⚙) → "Count-ins at tempo jumps (beta)" is on; each phone has its own switch. The screen keeps showing the bar you play, with "Count-in 150" in blue. Starting at that part's first bar on the map page gives the usual 1 count-in bar instead, and a loop adds none when it goes back to its first bar.
+  - `countIn` on a later part (beta): optional, written like `bars`. Count-in clicks at this part's bpm play on top of the clicks before it and end where this part starts, so a tempo jump gets counted in. They add no time. They play only when "Count-ins at tempo jumps (beta)" is on (song view → Edit → Count-in); each phone has its own switch. The screen keeps showing the bar you play, with "Count-in 150" in blue. Starting at that part's first bar in the song view gives the usual 1 count-in bar instead, and a loop adds none when it goes back to its first bar.
 - The first click of each bar is the accent. Count-in clicks are pitched 5 semitones higher.
 
 ## Files
@@ -79,4 +86,4 @@ A JSON file. `bpm` always means clicks per minute.
 | `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
 | `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
-| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) practice (`node test/practicetest.mjs`, map page and editor) and sound (`node test/soundtest.mjs`, the sound comes back after the iPhone breaks it). Not part of the app. |
+| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) practice (`node test/practicetest.mjs`, the song view) and sound (`node test/soundtest.mjs`, the sound comes back after the iPhone breaks it). Not part of the app. |
