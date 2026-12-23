@@ -50,6 +50,9 @@ export function checkSetlist(data) {
       checkBpm(p.bpm, pw);
       if (p.to !== undefined) checkBpm(p.to, pw + ', "to"');
       try { parseBars(p.bars); } catch (e) { throw new Error(`${pw}: ${e.message}`); }
+      if (p.countIn !== undefined) {
+        try { parseBars(p.countIn); } catch (e) { throw new Error(`${pw}, countIn: ${e.message}`); }
+      }
       if (p.lines !== undefined && !/^\s*[1-9]\d*(\s+[1-9]\d*)*\s*$/.test(String(p.lines))) throw new Error(`${pw}: "lines" must be numbers of bars, like "4 4 2 6"`);
       if (p.tags !== undefined) {
         if (!p.tags || typeof p.tags !== "object" || Array.isArray(p.tags)) throw new Error(`${pw}: "tags" must be like {"8": "fill"}`);
@@ -96,11 +99,14 @@ export function lineLengths(lines, count) {
 
 // Every click of the song, in order: {t, accent, countIn, part, bar, beat, beats, bpm}.
 // t is in seconds from the first click. A steady song never ends.
-//   from:        bar to start at (1 = the start)
-//   loopTo:      when set, play bars from..loopTo again and again, with no count-in between
-//   countInBars: count-in for songs without their own (when starting at bar 1)
+//   from:         bar to start at (1 = the start)
+//   loopTo:       when set, play bars from..loopTo again and again, with no count-in between
+//   countInBars:  count-in for songs without their own (when starting at bar 1)
+//   jumpCountIns: play the count-ins of parts (beta): a part's "countIn" plays at its bpm on top of
+//                 the clicks before it, and ends where the part starts. These clicks have layer: true,
+//                 and the clicks they play over have countInTo: the bpm counted in.
 // Starting at a later bar always gives 1 count-in bar at that bar's tempo.
-export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {}) {
+export function* clicks(song, { from = 1, loopTo = null, countInBars = 1, jumpCountIns = false } = {}) {
   const steady = isSteady(song);
   const plain = noAccent(song);
   const all = steady ? null : bars(song);
@@ -130,16 +136,40 @@ export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {})
     }
   }
 
+  // One pass over the bars from..last, t from the start of the pass.
   const last = loopTo ? Math.min(Math.max(from, loopTo), all.length) : all.length;
-  do {
-    for (let k = from - 1; k < last; k++) {
-      const b = all[k];
-      for (let beat = 0; beat < b.beats; beat++) {
-        yield { t, accent: beat === 0, countIn: false, part: b.part, bar: b.bar, beat, beats: b.beats, bpm: b.bpms[beat] };
-        t += 60 / b.bpms[beat];
-      }
-      t += (b.rest * 60) / b.bpms[b.beats - 1];
+  const pass = [], partStart = new Map();   // part → t of its first click in the pass
+  let p = 0;
+  for (let k = from - 1; k < last; k++) {
+    const b = all[k];
+    if (!partStart.has(b.part)) partStart.set(b.part, p);
+    for (let beat = 0; beat < b.beats; beat++) {
+      pass.push({ t: p, accent: beat === 0, countIn: false, part: b.part, bar: b.bar, beat, beats: b.beats, bpm: b.bpms[beat] });
+      p += 60 / b.bpms[beat];
     }
+    p += (b.rest * 60) / b.bpms[b.beats - 1];
+  }
+  if (jumpCountIns) {
+    for (const [part, start] of partStart) {
+      const countIn = song.parts[part].countIn;
+      if (part === 0 || countIn === undefined) continue;
+      const first = all.find((b) => b.part === part), bpm = first.bpms[0], beat = 60 / bpm;
+      const list = parseBars(countIn);
+      let c = start - list.reduce((s, b) => s + b.beats + b.rest, 0) * beat;
+      // the clicks it plays over (a start inside it hears only its end)
+      for (const m of pass) if (!m.layer && m.t >= c && m.t < start) m.countInTo = bpm;
+      for (const b of list) {
+        for (let i = 0; i < b.beats; i++, c += beat) {
+          if (c >= 0) pass.push({ t: c, accent: i === 0, countIn: true, layer: true, part, bar: first.bar, beat: i, beats: b.beats, bpm });
+        }
+        c += b.rest * beat;
+      }
+    }
+    pass.sort((a, b) => a.t - b.t);   // stable: at the same moment, the old click comes first
+  }
+  do {
+    for (const c of pass) yield { ...c, t: t + c.t };
+    t += p;
   } while (loopTo);
 }
 

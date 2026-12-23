@@ -77,6 +77,7 @@ body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add)
 #mapBack { padding: 0 14px; }
 #info.pick { color: var(--accent); }
 #info.loop { color: #6cb4ff; }
+#info .countinto { color: #6cb4ff; }
 .switch { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin: 8px 0 0; }
 #loopHint { color: #6cb4ff; font-size: 14px; margin-left: 6px; }
 .switch input { width: 24px; height: 24px; accent-color: #2f6fb5; }

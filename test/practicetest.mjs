@@ -130,6 +130,31 @@ try {
   check(!(await js(`document.getElementById("editor").open`)) && s2.parts[0].bpm === 110 && s2.parts.length === 6, "Save keeps the new bpm and the new part", JSON.stringify(s2.parts[5]));
   check(JSON.stringify(Object.keys(s2)) === '["name","countIn","parts"]', "keys stay in the usual order");
 
+  // ---- 5b. count-in at a tempo jump (beta): over the end of Odd bars (170 bpm), into Ending (120 bpm)
+  await click("edit");
+  check((await js(`[...document.querySelectorAll("#edParts .part")].map((p) => !!p.querySelector('[data-k="countIn"]')).join()`)) === "false,true,true,true,true,true", "every part but the first has a count-in field");
+  await type(4, "countIn", "4");
+  await click("edSave");
+  const ending = (await saved())[2].parts[4];
+  check(JSON.stringify(Object.keys(ending)) === '["name","bpm","bars","countIn"]' && ending.countIn === "4", "the part's count-in is saved after its bars", JSON.stringify(ending));
+  // bar 21 (5 beats) and bar 22 (6 beats) at 170, then Ending at bar 23
+  const listen = async () => {
+    await click("mapBtn"); await tapBar(21); await click("play");
+    const heard = [];
+    for (let i = 0; i < 60; i++) { heard.push(await js(`document.getElementById("info").textContent + "|" + document.querySelectorAll("#dots i").length + "|" + (document.querySelector("#info .countinto") ? 1 : 0)`)); await sleep(100); }
+    await click("play"); await click("mapBack");
+    return heard;
+  };
+  let heard = await listen();
+  check(heard.some((h) => h.startsWith("Ending")) && !heard.some((h) => h.includes("Count-in 120")), "switch off: no count-in at the jump", [...new Set(heard)].join(" / "));
+  await js(`{ const c = document.getElementById("jumpCountIns"); c.checked = true; c.dispatchEvent(new Event("change")); } true`);
+  check(JSON.parse(await js(`localStorage.getItem("sc.settings")`)).jumpCountIns === true, "the switch is saved in the settings");
+  heard = await listen();
+  const during = heard.filter((h) => h.includes("Count-in 120"));
+  check(during.length > 0 && during.every((h) => h.startsWith("Odd bars · bar 22 · 170 bpm · Count-in 120|6|1")), "switch on: the old bar shows, with the count-in in blue", [...new Set(heard)].join(" / "));
+  check(heard.some((h) => h.startsWith("Ending · bar 23 · 120 bpm|4|0")), "then the new part plays as before");
+  await js(`{ const c = document.getElementById("jumpCountIns"); c.checked = false; c.dispatchEvent(new Event("change")); } true`);
+
   // ---- 6a. a steady song with no accent: every click the same, one blinking dot
   await tapSong(0);
   await click("edit");
