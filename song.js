@@ -21,6 +21,25 @@ export function parseBars(text) {
   return bars;
 }
 
+// The other way: [{beats: 4, rest: 0}, {beats: 4, rest: 2}, {beats: 3, rest: 0}] -> "4x2 r2 3"
+export function formatBars(list) {
+  const out = [];
+  for (let i = 0; i < list.length;) {
+    let k = 1;   // bars in a run: same beats, and no rest before the last one
+    while (list[i + k - 1].rest === 0 && i + k < list.length && list[i + k].beats === list[i].beats) k++;
+    out.push(k > 1 ? `${list[i].beats}x${k}` : `${list[i].beats}`);
+    if (list[i + k - 1].rest) out.push(`r${list[i + k - 1].rest}`);
+    i += k;
+  }
+  return out.join(" ");
+}
+
+// A song's count-in: 0, 1 or 2 bars as long as its first bar, or bars like "3 3". None set: 1 bar.
+export function checkCountIn(v) {
+  if (typeof v === "number") { if (![0, 1, 2].includes(v)) throw new Error("a number of bars must be 0, 1 or 2"); }
+  else parseBars(v);
+}
+
 // A tag in the file is a text (white), or {"text": "fill", "color": "purple"}.
 export const TAG_COLORS = ["white", "red", "yellow", "green", "blue", "purple"];
 export const tagOf = (v) => (v && typeof v === "object" ? { text: v.text, color: v.color ?? "white" } : { text: v, color: "white" });
@@ -39,6 +58,9 @@ export function checkSetlist(data) {
   data.songs.forEach((song, i) => {
     const where = `Song ${i + 1} (${song && song.name})`;
     if (!song || typeof song.name !== "string" || !song.name.trim()) throw new Error(`Song ${i + 1}: needs a "name"`);
+    if (song.countIn !== undefined) {
+      try { checkCountIn(song.countIn); } catch (e) { throw new Error(`${where}, countIn: ${e.message}`); }
+    }
     if (isSteady(song)) {
       checkBpm(song.bpm, where);
       if (!Number.isInteger(song.beats) || song.beats < 1 || song.beats > 32) throw new Error(`${where}: "beats" must be a whole number from 1 to 32`);
@@ -46,9 +68,6 @@ export function checkSetlist(data) {
       return;
     }
     if (!Array.isArray(song.parts) || !song.parts.length) throw new Error(`${where}: "parts" must be a list`);
-    if (song.countIn !== undefined) {
-      try { parseBars(song.countIn); } catch (e) { throw new Error(`${where}, countIn: ${e.message}`); }
-    }
     song.parts.forEach((p, j) => {
       const pw = `${where}, part ${j + 1}${p && p.name ? ` (${p.name})` : ""}`;
       checkBpm(p.bpm, pw);
@@ -90,7 +109,21 @@ export function bars(song) {
   return out;
 }
 
-// How many bars each line of a section shows on the map page.
+// The sections of a song with a tempo map, as the song view shows them: a section starts at the
+// first part and at each named part; a part without a name belongs to the section before it.
+// [{head: first part, parts: [part numbers], bars: [bars, as from bars()]}]
+export function sections(song) {
+  const out = [];
+  for (const b of bars(song)) {
+    if (!out.length || (b.part !== out.at(-1).parts.at(-1) && song.parts[b.part].name)) out.push({ head: b.part, parts: [b.part], bars: [] });
+    const g = out.at(-1);
+    if (!g.parts.includes(b.part)) g.parts.push(b.part);
+    g.bars.push(b);
+  }
+  return out;
+}
+
+// How many bars each line of a section shows in the song view.
 // "lines" (like "4 2 6") sets them; bars past it, or all bars without it, go 4 to a line.
 export function lineLengths(lines, count) {
   const out = [];
@@ -107,12 +140,12 @@ export function lineLengths(lines, count) {
 // t is in seconds from the first click. A steady song never ends.
 //   from:         bar to start at (1 = the start)
 //   loopTo:       when set, play bars from..loopTo again and again, with no count-in between
-//   countInBars:  count-in for songs without their own (when starting at bar 1)
 //   jumpCountIns: play the count-ins of parts (beta): a part's "countIn" plays at its bpm on top of
 //                 the clicks before it, and ends where the part starts. These clicks have layer: true,
 //                 and the clicks they play over have countInTo: the bpm counted in.
-// Starting at a later bar always gives 1 count-in bar at that bar's tempo.
-export function* clicks(song, { from = 1, loopTo = null, countInBars = 1, jumpCountIns = false } = {}) {
+// The count-in is the song's "countIn" (none set: 1 bar). Starting at a later bar always gives
+// 1 count-in bar at that bar's tempo.
+export function* clicks(song, { from = 1, loopTo = null, jumpCountIns = false } = {}) {
   const steady = isSteady(song);
   const plain = noAccent(song);
   const all = steady ? null : bars(song);
@@ -120,9 +153,10 @@ export function* clicks(song, { from = 1, loopTo = null, countInBars = 1, jumpCo
   const first = steady ? { beats: song.beats, bpms: [song.bpm] } : all[from - 1];
   const firstBpm = first.bpms[0];
   let countIn;
+  const own = song.countIn ?? 1;
   if (from > 1) countIn = [{ beats: first.beats, rest: 0 }];
-  else if (!steady && song.countIn !== undefined) countIn = parseBars(song.countIn);
-  else countIn = Array.from({ length: countInBars }, () => ({ beats: first.beats, rest: 0 }));
+  else if (typeof own === "string") countIn = parseBars(own);
+  else countIn = Array.from({ length: own }, () => ({ beats: first.beats, rest: 0 }));
 
   let t = 0;
   for (const bar of countIn) {

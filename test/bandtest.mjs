@@ -33,7 +33,7 @@ try {
   const code = "test-" + Math.random().toString(36).slice(2, 8);
   const example = JSON.stringify(await (await fetch(URL_ + "example-setlist.json")).json());
   // set once in Settings: the band code and this phone's role
-  const settings = (bandCode, bandRole) => `localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", countIn:1, volume:80, link:"", bandCode:${JSON.stringify(bandCode)}, bandRole:${JSON.stringify(bandRole)}})); true`;
+  const settings = (bandCode, bandRole) => `localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", volume:80, link:"", bandCode:${JSON.stringify(bandCode)}, bandRole:${JSON.stringify(bandRole)}})); true`;
   await A.eval(settings(code, "leader") + `; localStorage.setItem("sc.setlist", ${JSON.stringify(example)}); localStorage.setItem("sc.current", "0"); true`);
   await B.eval(settings(code, "follower"));
   for (const t of [A, B]) await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: `{ const C = window.AudioContext; window.__ctxs = []; window.AudioContext = class extends C { constructor(o) { super(o); window.__ctxs.push(this); } }; }` }, t.sessionId);
@@ -140,9 +140,9 @@ try {
   await B.eval(`(async () => { ${imp} window.b = new Band(); window.p = new Player(); await p.init(); await b.follow(${JSON.stringify(code2)}); return true; })()`);
   await until(async () => B.eval(`b.linked && b.pings.length > 30`), 20000);
   const at = await A.eval(`b.now() + 500`);
-  const song = `{name:"t", bpm: 120, beats: 4}`;
-  await B.eval(`(async () => { const { clicks } = await import("/song.js"); p.start(clicks(${song}, {countInBars: 0}), null, () => ${at} - b.offset); return true; })()`);
-  await A.eval(`(async () => { const { clicks } = await import("/song.js"); p.start(clicks(${song}, {countInBars: 0}), null, () => ${at}); return true; })()`);
+  const song = `{name:"t", bpm: 120, beats: 4, countIn: 0}`;
+  await B.eval(`(async () => { const { clicks } = await import("/song.js"); p.start(clicks(${song}), null, () => ${at} - b.offset); return true; })()`);
+  await A.eval(`(async () => { const { clicks } = await import("/song.js"); p.start(clicks(${song}), null, () => ${at}); return true; })()`);
   await sleep(1500);
   // first scheduled click, as a wall-clock moment heard: audio time → performance time → + timeOrigin
   const heard = `(() => { const m = [...p.maps].sort((x, y) => x - y)[p.maps.length >> 1]; return p.queue.map((q) => (q.at - m) * 1000 + performance.timeOrigin); })()`;

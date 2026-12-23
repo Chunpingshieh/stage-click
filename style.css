@@ -71,10 +71,14 @@ body.practice #now .row { margin: 8px 0 0; }
 body.practice #list { border-top: 0; }
 dialog input[type="range"] { padding: 0; border: 0; background: none; height: 36px; }
 
-/* Map page: pick the bar to start at, or a range of bars to loop. */
-body:not(.mapview) .map-only { display: none !important; }
-body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add) { display: none !important; }
-#mapBack { padding: 0 14px; }
+/* Song view. Play: pick the bar to start at, or a range of bars to loop. Edit: change the song. */
+body:not(.songview) .song-only, body:not(.editing) .edit-only { display: none !important; }
+body.songview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add) { display: none !important; }
+#songBack { padding: 0 14px; }
+#viewSeg button { white-space: nowrap; }
+#viewSeg button.on[data-view="edit"] { background: #5a3d0a; color: #ffd27a; }
+#undo { width: 48px; font-size: 22px; padding: 0; }
+body.practice.editing #play { min-height: 52px; font-size: 22px; }
 #info.pick { color: var(--accent); }
 #info.loop { color: #6cb4ff; }
 #info .countinto { color: #6cb4ff; }
@@ -84,30 +88,71 @@ body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add)
 #bars h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 6px; font-size: 17px; font-weight: 600; }
 #bars h3 small { color: var(--dim); font-weight: 400; font-size: 15px; }
 #bars h3.on { color: var(--accent); }
-#mapTools { display: flex; gap: 8px; align-items: stretch; margin: 8px 0 0; }
-#mapTools .switch { flex: 1; margin: 0; }
-#mapTools button { flex: 1; min-height: 0; padding: 6px 10px; white-space: nowrap; }
-#mapTools button.on { border-color: var(--accent); color: var(--accent); }
+#bars h3 > span:last-child { display: flex; gap: 8px; align-items: baseline; }
+#bars .ci { font-size: 13px; color: #6cb4ff; border: 1px dashed #2f6fb5; border-radius: 6px; padding: 0 5px; font-weight: 400; white-space: nowrap; }
+#bars .ci.off { opacity: 0.45; }
+.beta { font-size: 12px; color: #6cb4ff; border: 1px solid #2f6fb5; border-radius: 6px; padding: 0 4px; vertical-align: 1px; }
+#bars p.note { color: var(--dim); text-align: center; padding: 40px 10px; }
 /* One row per line of music; the beats are big, the bar number (or the tag) small. */
 #bars .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
-#bars .grid button { min-width: 0; min-height: 54px; padding: 0; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+#bars .grid button { position: relative; min-width: 0; min-height: 54px; padding: 0; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+#bars .grid .rest { position: absolute; top: 2px; right: 5px; font-size: 11px; color: var(--dim); }
+#bars .grid .nl { position: absolute; top: 1px; left: 5px; font-size: 13px; color: var(--accent); }
 #bars .grid b { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; line-height: 1; }
 #bars .grid small { font-size: 11px; line-height: 19px; color: var(--dim); }
 /* A tag fills the bottom of the bar with its color. */
-:is(.tag, #beColors button).white { --tag: #f2f2f2; }
-:is(.tag, #beColors button).red { --tag: #ff5a4a; }
-:is(.tag, #beColors button).yellow { --tag: #ffe14d; }
-:is(.tag, #beColors button).green { --tag: #3ddc84; }
-:is(.tag, #beColors button).blue { --tag: #4da3ff; }
-:is(.tag, #beColors button).purple { --tag: #b57bff; }
-#beColors { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 0 18px; }
-#beColors button { flex: 1; max-width: 42px; min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--tag); }
-#beColors button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--text); }
+:is(.tag, #brushColors button, #chips button).white { --tag: #f2f2f2; }
+:is(.tag, #brushColors button, #chips button).red { --tag: #ff5a4a; }
+:is(.tag, #brushColors button, #chips button).yellow { --tag: #ffe14d; }
+:is(.tag, #brushColors button, #chips button).green { --tag: #3ddc84; }
+:is(.tag, #brushColors button, #chips button).blue { --tag: #4da3ff; }
+:is(.tag, #brushColors button, #chips button).purple { --tag: #b57bff; }
 #bars .grid small.tag { background: var(--tag); color: #111; font-weight: 700; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bars .grid button.start { background: var(--accent); border-color: var(--accent); color: #111; }
 #bars .grid button.start small:not(.tag) { color: #3a2a00; }
 #bars .grid button.in { background: #20406a; border-color: #2f6fb5; }
 #bars .grid button.now { outline: 3px solid #fff; outline-offset: -1px; }
+
+/* Song view, Edit: the tools stay at the top, so the bars below never move */
+#tools { margin: 8px 0 0; }
+#brush { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#brush input { flex: 1; min-width: 0; min-height: 42px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; -webkit-user-select: text; user-select: text; }
+#brushColors { display: flex; gap: 6px; }
+#brushColors button { width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--tag); }
+#brushColors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+#chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+#chips:empty { display: none; }
+#chips button { min-height: 32px; padding: 0 10px; font-size: 14px; border: 0; border-radius: 8px; background: var(--tag); color: #111; font-weight: 700; }
+#barTools { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 15px; }
+#barLabel { flex: 1; color: var(--dim); white-space: nowrap; }
+.step { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.step button { border: 0; background: none; min-height: 42px; width: 34px; padding: 0; }
+.step span { min-width: 30px; text-align: center; }
+#barTools > button { min-height: 44px; width: 44px; padding: 0; }
+.songrow button { text-align: left; padding: 6px 12px; }
+.songrow button span { display: block; color: var(--dim); font-size: 14px; }
+#bars .card { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; margin: 10px 0; background: #171717; }
+#bars :is(.card, .panel) label { display: block; margin: 8px 0; color: var(--dim); }
+#bars input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; min-height: 44px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; -webkit-user-select: text; user-select: text; }
+#bars label.check { display: flex; align-items: center; gap: 10px; color: var(--text); }
+#bars label.check input { width: 26px; min-height: 26px; height: 26px; margin: 0; accent-color: var(--accent); }
+#bars .two { display: flex; gap: 8px; }
+#bars .two label { flex: 1; }
+#bars .panel { background: #2a2110; border: 1px solid #6b4a10; border-radius: 12px; padding: 2px 12px 10px; margin: 0 0 8px; }
+#bars .panel .row { margin: 8px 0 0; }
+#bars .tapme { border-bottom: 1px dashed #777; cursor: pointer; }
+#bars .noname { color: var(--dim); font-style: italic; font-weight: 400; }
+#bars h3 input { display: inline-block; width: 60%; min-height: 34px; margin: 0; padding: 2px 8px; font-weight: 600; }
+#bars .handle { color: var(--dim); padding: 0 12px 0 0; font-weight: 400; cursor: grab; }
+body.editing #bars { -webkit-touch-callout: none; }
+body.editing #bars .grid button { border-style: dashed; }
+#bars .grid button.sel { outline: 3px solid var(--accent); outline-offset: -1px; }
+/* dragging a bar or a part: where it lands shows in orange */
+#bars .dragging { opacity: 0.3; }
+#bars .dropbefore { box-shadow: -4px 0 0 var(--accent); }
+#bars .dropafter { box-shadow: 4px 0 0 var(--accent); }
+#bars .dropabove { box-shadow: 0 -3px 0 var(--accent); }
+#ghost { position: fixed; z-index: 20; pointer-events: none; background: var(--accent); color: #111; font-weight: 700; border-radius: 10px; padding: 8px 14px; transform: translate(-50%, -130%); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 
 #list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 #list li {
@@ -178,15 +223,7 @@ body.following .leader-only { display: none !important; }
 #bandState, #bandDetails { white-space: pre-line; }
 #bandDetails { opacity: 0.6; font-family: monospace; }
 
-/* Edit song: a tempo map, one card per part */
-#editor .seg { margin: 10px 0; background: var(--bg); border: 1px solid var(--line); }
-.part { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; background: #171717; }
-.part label { margin: 6px 0; }
-.part .top { display: flex; gap: 6px; align-items: center; }
-.part .top input { flex: 1; margin: 0; }
-.part .top button { width: 40px; min-height: 44px; padding: 0; color: var(--dim); }
-.part .top button.danger { color: #ff7b6b; }
-.part .two { display: flex; gap: 8px; }
-.part .two label { flex: 1; }
-.part .what { font-size: 14px; color: var(--dim); min-height: 1.2em; }
-.part .what.bad { color: #ff7b6b; }
+/* Sheets: Count-in and Song, from the bottom of the screen */
+dialog.sheet { margin: auto auto 0; width: 100%; max-width: 520px; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+dialog.sheet .seg { margin: 10px 0; background: var(--bg); border: 1px solid var(--line); }
+dialog.sheet .seg button { padding: 0 4px; white-space: nowrap; }

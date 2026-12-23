@@ -1,4 +1,4 @@
-import { bars, checkSetlist, clicks, formatSetlist, isSteady, lineLengths, noAccent, parseBars, TAG_COLORS, tagOf } from "./song.js";
+import { bars, checkSetlist, clicks, formatBars, formatSetlist, isSteady, lineLengths, noAccent, parseBars, sections, TAG_COLORS, tagOf } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -37,7 +37,7 @@ const store = {
   },
 };
 let setlist = store.get("setlist", null);
-let settings = { mode: "stage", countIn: 1, jumpCountIns: false, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
+let settings = { mode: "stage", jumpCountIns: false, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
 const songs = () => (setlist ? setlist.songs : []);
 const following = () => band.role === "follower";
@@ -60,9 +60,11 @@ function toast(text, ms = 3500) {
 
 const onStage = () => settings.mode === "stage";
 
-// Practice: the map page of a song with a tempo map. There you pick the bar Start plays
-// from, or a range of bars to loop. The pick goes back to the start when the song changes.
-let mapOpen = false;
+// Practice: the song view (Song). It has two modes:
+//   Play: pick the bar Start plays from, or a range of bars to loop. The pick goes back to the
+//         start when the song changes.
+//   Edit: change the song. Every change saves at once; ↶ takes it back (see track()).
+let view = null;            // null: the song list; "play" or "edit": the song view of the current song
 let pick = { song: null, from: 1, loopTo: null, waiting: false };   // waiting: loop has its first bar, needs the last
 function picked() {
   const s = songs()[current];
@@ -79,37 +81,47 @@ function pickText(s) {
 }
 const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${noAccent(s) ? "no accent" : `${s.beats} beats`}` : `Tempo map · starts at ${s.parts[0].bpm} bpm`);
 
+// A small way to make screen parts: h("button", {class: "x", onclick: f}, "text", child, ...)
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k.startsWith("on") || k === "value" || k === "checked") e[k] = v;
+    else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
+  return e;
+}
+
 // ---- screen
 function render() {
   renderBand();
   if (following()) return renderFollower();
   const has = songs().length > 0;
   if (current >= songs().length) current = Math.max(0, songs().length - 1);
+  if (view && (!has || onStage())) closeSong();
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
+  document.body.classList.toggle("songview", !!view);
+  document.body.classList.toggle("editing", view === "edit");
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
-  if (mapOpen && (!has || onStage() || isSteady(song()))) mapOpen = false;
-  if (!mapOpen) editingMap = false;
-  document.body.classList.toggle("mapview", mapOpen);
   $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = has;
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
   $("prev").disabled = player.playing || current === 0;
   $("next").disabled = player.playing || current >= songs().length - 1;
-  $("edit").disabled = player.playing;
   $("add").disabled = player.playing;
   $("open").disabled = player.playing;
   if (!has) return;
 
   const s = song();
+  track(s);
   shareSong(s);
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
-  const p = picked(), text = pickText(s);
+  const p = picked(), text = view === "edit" ? "" : pickText(s);
   $("info").className = text && p.loopTo !== null ? "loop" : text && !player.playing ? "pick" : "";
-  if (!player.playing) { $("info").textContent = text || summary(s); drawDots(null); }
-  $("mapBtn").disabled = isSteady(s);
+  if (!player.playing) { $("info").textContent = view === "edit" ? editHint(s) : text || summary(s); drawDots(null); }
   const upNext = (label, i) => (i < songs().length ? `${label}: ${i + 1}. ${songs()[i].name}` : "");
   $("next1").textContent = upNext("Next", current + 1) || "Last song";
   $("next2").textContent = upNext("Then", current + 2);
@@ -124,126 +136,441 @@ function render() {
     return li;
   }));
 
-  if (mapOpen) renderMap(s);
+  if (view) renderSong(s);
   autoScroll();
 }
 
-// The map page: the bars of the song, by section. Tap a bar or a section name to pick.
-let barButtons = [];
-function renderMap(s) {
-  const p = picked(), loop = p.loopTo !== null;
-  $("loop").checked = loop;
-  // a section starts at each named part; a part without a name belongs to the one before it
-  const groups = [];
-  for (const b of bars(s)) {
-    const part = s.parts[b.part];
-    if (!groups.length || (b.part !== groups.at(-1).part && part.name)) {
-      groups.push({ part: b.part, name: part.name || "Start", bpm: part.to === undefined ? `${part.bpm} bpm` : `${part.bpm}→${part.to}`, bars: [] });
-    }
-    groups.at(-1).bars.push(b);
+function openSong() {
+  view = "play"; undoSteps = []; seen = ""; barsKey = ""; sel = 0; panel = -1; renaming = -1;
+  render();
+}
+function closeSong() {
+  view = null; undoSteps = []; seen = ""; barsKey = "";
+  for (const d of ["ciSheet", "songSheet"]) if ($(d).open) $(d).close();
+}
+onDown($("songBtn"), openSong);
+onDown($("songBack"), () => { closeSong(); render(); });
+for (const b of $("viewSeg").children) onDown(b, () => { view = b.dataset.view; sel = 0; panel = -1; renaming = -1; render(); });
+
+// Undo: each change of the song (in Edit) keeps the song as it was before, up to 50 steps.
+// A change saves at once. The steps are gone when the song view closes.
+let undoSteps = [], seen = "";
+function track(s) {
+  const now = JSON.stringify(s);
+  if (view === "edit" && seen && now !== seen) {
+    undoSteps.push(seen);
+    if (undoSteps.length > 50) undoSteps.shift();
+    saveAll();
   }
-  const choose = (from, to) => {
-    if (player.playing) return;
-    if (!loop) p.from = from;
-    else if (to !== from) { p.from = from; p.loopTo = to; p.waiting = false; }        // a section
-    else if (p.waiting) { p.loopTo = Math.max(p.from, from); p.from = Math.min(p.from, from); p.waiting = false; }
-    else { p.from = p.loopTo = from; p.waiting = true; }
-    render();
-  };
+  seen = now;
+}
+$("undo").onclick = () => {
+  if (!undoSteps.length) return;
+  const old = song(), back = JSON.parse(undoSteps.pop());
+  songs()[current] = back;
+  if (pick.song === old) pick.song = back;
+  seen = JSON.stringify(back); sel = 0; panel = -1; renaming = -1;
+  saveAll(); render();
+};
+
+// Edit: the tools, and what a tap on a bar does
+let tool = "lines";                       // lines, tags or bars
+let brush = { text: "", color: "white" }; // Tags: the tag a tap puts on
+let sel = 0;                              // Bars: the bar picked (0: none)
+let panel = -1;                           // Bars: the part whose bpm panel is open
+let renaming = -1;                        // Bars: the part whose name is being typed
+function editHint(s) {
+  if (isSteady(s)) return summary(s);
+  if (tool === "lines") return "Tap a bar: a new line starts there. Again: joins back.";
+  if (tool === "tags") return "Tap bars to put the tag on. Again: takes it off.";
+  return sel ? "Beats · rest after it · copy · delete" : "Tap a bar to change it. Hold and drag a bar or ☰ to move.";
+}
+for (const b of $("toolSeg").children) onDown(b, () => { tool = b.dataset.tool; sel = 0; panel = -1; renaming = -1; render(); });
+
+let chipsKey = "";
+function renderTools(s) {
+  for (const b of $("toolSeg").children) b.classList.toggle("on", b.dataset.tool === tool);
+  $("brush").hidden = $("chips").hidden = tool !== "tags";
+  $("barTools").hidden = tool !== "bars";
+  if (tool === "tags") {
+    for (const b of $("brushColors").children) b.setAttribute("aria-pressed", b.dataset.color === brush.color);
+    // the tags the song has, to pick one again with a tap
+    const used = new Map();
+    for (const p of s.parts) for (const v of Object.values(p.tags || {})) { const t = tagOf(v); used.set(`${t.color}|${t.text}`, t); }
+    const key = JSON.stringify([...used.keys()]);
+    if (key !== chipsKey) {
+      chipsKey = key;
+      $("chips").replaceChildren(...[...used.values()].map((t) => h("button", { class: t.color, onclick: () => { brush = { ...t }; $("brushText").value = t.text; render(); } }, t.text)));
+    }
+  }
+  if (tool === "bars") {
+    const b = sel ? bars(s)[sel - 1] : null;
+    $("barLabel").textContent = b ? `Bar ${sel}` : "No bar";
+    $("beatsVal").textContent = b ? b.beats : "–";
+    $("restVal").textContent = b ? `r${b.rest}` : "r–";
+    for (const id of ["beatsDown", "beatsUp", "restDown", "restUp", "copyBar", "delBar"]) $(id).disabled = !b;
+  }
+}
+$("brushText").oninput = (e) => { brush.text = e.target.value; };
+$("brushColors").append(...TAG_COLORS.map((color) => h("button", { class: color, "data-color": color, "aria-label": color, onclick: () => { brush.color = color; render(); } })));
+
+// The song view below the tools: the bars (or, in Edit, the song's settings and the bars).
+// Built again only when something in it changes, so a tap or a drag is never cut off.
+let barsKey = "", scrollEnd = false;
+function renderSong(s) {
+  const p = picked(), loop = p.loopTo !== null, edit = view === "edit";
+  for (const b of $("viewSeg").children) b.classList.toggle("on", b.dataset.view === view);
+  $("undo").disabled = !undoSteps.length;
+  $("loopSwitch").hidden = edit || isSteady(s);
+  $("loop").checked = loop;
   $("loopHint").textContent = !loop ? "" : p.waiting ? "tap the last bar" : p.loopTo === p.from ? "tap the first bar, then the last" : "";
+  $("tools").hidden = isSteady(s);
+  if (sel > (isSteady(s) ? 0 : bars(s).length)) sel = 0;
+  if (edit && !isSteady(s)) renderTools(s);
+  const key = JSON.stringify([s, view, tool, sel, panel, renaming, p.from, p.loopTo, settings.jumpCountIns]);
+  if (key === barsKey) return;
+  barsKey = key;
+  const out = [];
+  if (edit) {
+    out.push(h("div", { class: "row songrow" },
+      h("button", { onclick: () => openSheet("ciSheet") }, "Count-in", h("span", {}, countInText(s))),
+      h("button", { onclick: () => openSheet("songSheet") }, "Song", h("span", {}, "name, type, delete"))));
+  }
+  if (isSteady(s)) out.push(edit ? steadyCard(s) : h("p", { class: "note" }, "A steady song has no bars to pick. Start plays until you stop."));
+  else out.push(...grids(s));
+  if (edit && !isSteady(s) && tool === "bars") out.push(h("button", { id: "addPart", class: "wide", onclick: addPart }, "+ Add part"));
+  $("bars").replaceChildren(...out);
+  nowBar = 0;
+  const input = $("bars").querySelector("h3 input");
+  if (input) { input.focus(); input.select(); }
+  if (scrollEnd) { scrollEnd = false; $("scroller").scrollTop = $("scroller").scrollHeight; }
+}
+
+// The bars by section, one row per line; a long line gets narrower bars (up to 8 in a row).
+// In Edit → Bars each part gets its own head, with its name and bpm to tap.
+let barButtons = [];
+function grids(s) {
+  const p = picked(), loop = p.loopTo !== null, edit = view === "edit", barTool = edit && tool === "bars";
   barButtons = []; sectionOf = []; sectionHeads = [];
   const out = [];
-  groups.forEach((g, gi) => {
-    const first = g.bars[0].bar, last = g.bars.at(-1).bar;
-    const h = document.createElement("h3");
-    h.innerHTML = `<span></span><small>${g.bpm}</small>`;
-    h.firstChild.textContent = g.name;
-    h.classList.toggle("on", !loop && p.from >= first && p.from <= last);
-    h.onclick = () => { if (!editingMap) choose(first, last); };
-    sectionHeads[gi] = h;
-    out.push(h);
-    // one row per line; a long line gets narrower bars (up to 8 in a row)
-    const head = s.parts[g.part], tags = head.tags || {};
+  sections(s).forEach((g, gi) => {
+    const head = s.parts[g.head], tags = head.tags || {}, first = g.bars[0].bar, last = g.bars.at(-1).bar;
+    const starts = lineStarts(head, g.bars.length);
+    if (!barTool) {
+      const on = !edit && !loop && p.from >= first && p.from <= last;
+      sectionHeads[gi] = h("h3", { class: on ? "on" : null, onclick: () => { if (!edit) choose(first, last); } },
+        h("span", {}, head.name || "Start"), h("span", {}, countInChip(head, g.head), h("small", {}, bpmText(head))));
+      out.push(sectionHeads[gi]);
+    }
     let k = 0;
     for (const len of lineLengths(head.lines, g.bars.length)) {
-      const grid = document.createElement("div");
-      grid.className = "grid";
-      grid.style.gridTemplateColumns = `repeat(${Math.min(Math.max(4, len), 8)}, 1fr)`;
+      let grid = null;
       for (const b of g.bars.slice(k, k + len)) {
         const n = b.bar - first + 1, tag = tagOf(tags[n]);
-        const btn = document.createElement("button");
-        btn.dataset.bar = b.bar;
-        btn.innerHTML = `<b></b><small></small>`;
-        btn.firstChild.textContent = b.beats;
-        btn.lastChild.textContent = tag.text || b.bar;
-        if (tag.text) btn.lastChild.className = `tag ${tag.color}`;
-        btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
-        btn.onclick = () => (editingMap ? editBar(s, g, n) : choose(b.bar, b.bar));
+        if (barTool && (b.bar === first || b.part !== g.bars[n - 2].part)) {
+          const ph = partHead(s, b.part);
+          if (b.bar === first) sectionHeads[gi] = ph[0];
+          out.push(...ph); grid = null;
+        }
+        if (!grid) { grid = h("div", { class: "grid", style: `grid-template-columns: repeat(${Math.min(Math.max(4, len), 8)}, 1fr)` }); out.push(grid); }
+        const btn = h("button", { "data-bar": b.bar, "data-drag": barTool ? "bar" : null, onclick: () => tapBar(s, g, b, n) },
+          h("b", {}, b.beats), h("small", { class: tag.text ? `tag ${tag.color}` : null }, tag.text || b.bar),
+          b.rest ? h("span", { class: "rest" }, `r${b.rest}`) : null,
+          edit && tool === "lines" && n > 1 && starts.includes(n) ? h("span", { class: "nl" }, "⏎") : null);
+        btn.className = edit ? (barTool && sel === b.bar ? "sel" : "") : loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
         barButtons[b.bar] = btn;
         sectionOf[b.bar] = gi;
         grid.append(btn);
       }
       k += len;
-      out.push(grid);
     }
   });
-  $("bars").replaceChildren(...out);
-  $("mapEdit").textContent = editingMap ? "✎ Done" : "✎ Lines & tags";
-  $("mapEdit").classList.toggle("on", editingMap);
-  nowBar = 0;
+  return out;
+}
+const bpmText = (p) => (p.to === undefined ? `${p.bpm} bpm` : `${p.bpm}→${p.to}`);
+// a part's count-in over the part before (beta); dim while this phone's switch is off
+const countInChip = (p, j) => (j > 0 && p.countIn !== undefined ? h("span", { class: settings.jumpCountIns ? "ci" : "ci off" }, `⏱ ${p.countIn}`) : null);
+
+// Edit → Bars: a part's head. ☰ to drag, the name to rename, the bpm for its panel.
+function partHead(s, j) {
+  const p = s.parts[j];
+  const name = renaming === j
+    ? h("input", { value: p.name ?? "", placeholder: "Part name", autocomplete: "off", onblur: (e) => renamePart(j, e.target.value.trim()), onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); } })
+    : h("span", { class: p.name ? "tapme" : "tapme noname", onclick: () => { renaming = j; render(); } }, p.name || (j === 0 ? "Start" : "no name"));
+  const head = h("h3", { class: "parthead", "data-part": j },
+    h("span", {}, h("span", { class: "handle", "data-drag": "part", "data-part": j }, "☰"), name),
+    h("span", {}, countInChip(p, j), h("small", { class: "tapme", onclick: () => { panel = panel === j ? -1 : j; render(); } }, bpmText(p))));
+  if (panel !== j) return [head];
+  const field = (label, k, attrs) => h("label", {}, label, h("input", { value: p[k] ?? "", "data-k": k, autocomplete: "off", ...attrs, onchange: (e) => setPart(j, k, e.target.value.trim()) }));
+  return [head, h("div", { class: "panel" },
+    h("div", { class: "two" },
+      field("bpm", "bpm", { type: "number", inputmode: "decimal" }),
+      field("Speed change to", "to", { type: "number", inputmode: "decimal", placeholder: "none" })),
+    j > 0 ? field(["Count-in over the part before ", h("span", { class: "beta" }, "beta")], "countIn", { placeholder: "none, or like 4", autocapitalize: "off", spellcheck: "false" }) : null,
+    h("div", { class: "row" },
+      h("button", { class: "danger", onclick: () => deletePart(j) }, "Delete part"),
+      h("button", { onclick: () => { panel = -1; render(); } }, "Done")))];
 }
 
-// Lines & tags mode: tap a bar to start a new line there, or give it a tag.
-// Both are kept on the section's first part, with bar numbers counted inside the section.
-let editingMap = false, barEd = null;
-$("mapEdit").onclick = () => { editingMap = !editingMap; render(); };
-function editBar(s, g, n) {
-  const head = s.parts[g.part];
-  barEd = { head, n, count: g.bars.length };
-  $("beTitle").textContent = `Bar ${g.bars[n - 1].bar}`;
-  $("beWhere").textContent = `${g.name}, bar ${n} of ${g.bars.length}`;
-  $("beLine").checked = lineStarts(head, g.bars.length).includes(n);
-  $("beLine").disabled = n === 1;   // the first bar of a section always starts a line
-  const tag = tagOf((head.tags || {})[n]);
-  $("beTag").value = tag.text || "";
-  pickColor(tag.color);
-  $("barEd").showModal();
-  document.activeElement.blur();
+// A steady song in Edit: bpm, beats, accent
+function steadyCard(s) {
+  const num = (label, k, min, max, whole) => h("label", {}, label, h("input", { type: "number", inputmode: whole ? "numeric" : "decimal", value: s[k],
+    onchange: (e) => {
+      const v = Number(e.target.value);
+      if (!e.target.value.trim() || !(v >= min && v <= max) || (whole && !Number.isInteger(v))) { toast(`${label}: a ${whole ? "whole " : ""}number from ${min} to ${max}`); e.target.value = s[k]; return; }
+      s[k] = v; render();
+    } }));
+  return h("div", { class: "card" },
+    h("div", { class: "two" }, num("bpm", "bpm", 20, 600), num("Beats per bar", "beats", 1, 32, true)),
+    h("label", { class: "check" }, h("input", { type: "checkbox", checked: s.accent === false, onchange: (e) => { if (e.target.checked) s.accent = false; else delete s.accent; render(); } }), "No accent"),
+    h("p", { class: "small" }, "Every click sounds the same, count-in too. Beats per bar still sets the count-in length."));
 }
-function pickColor(color) {
-  barEd.color = color;
-  for (const b of $("beColors").children) b.setAttribute("aria-pressed", b.dataset.color === color);
+
+function choose(from, to) {
+  if (player.playing) return;
+  const p = picked();
+  if (p.loopTo === null) p.from = from;
+  else if (to !== from) { p.from = from; p.loopTo = to; p.waiting = false; }        // a section
+  else if (p.waiting) { p.loopTo = Math.max(p.from, from); p.from = Math.min(p.from, from); p.waiting = false; }
+  else { p.from = p.loopTo = from; p.waiting = true; }
+  render();
 }
-$("beColors").append(...TAG_COLORS.map((color) => {
-  const b = document.createElement("button");
-  b.className = color; b.dataset.color = color;
-  b.setAttribute("aria-label", color);
-  b.onclick = () => pickColor(color);
-  return b;
-}));
+
+// A tap on a bar. Play: pick it. Lines: a new line starts there, or joins back.
+// Tags: put the brush's tag on, or take it off. Bars: pick it for the bar tools.
+// Lines and tags are kept on the section's first part, with bar numbers counted inside the section.
+function tapBar(s, g, b, n) {
+  if (justDragged) return;
+  if (view === "play") return choose(b.bar, b.bar);
+  if (tool === "bars") { sel = sel === b.bar ? 0 : b.bar; return render(); }
+  const head = s.parts[g.head], count = g.bars.length;
+  if (tool === "lines") {
+    if (n === 1) return toast("A section always starts a new line");
+    const starts = lineStarts(head, count).filter((x) => x !== n);
+    if (!lineStarts(head, count).includes(n)) starts.push(n);
+    setLines(head, starts.sort((x, y) => x - y), count);
+  } else {
+    const t = tagOf((head.tags || {})[n]), text = brush.text.trim();
+    head.tags = { ...head.tags };
+    if (!text || (t.text === text && t.color === brush.color)) delete head.tags[n];
+    else head.tags[n] = brush.color === "white" ? text : { text, color: brush.color };
+    if (!Object.keys(head.tags).length) delete head.tags;
+  }
+  s.parts[g.head] = tidy(head);
+  render();
+}
 function lineStarts(head, count) {
   const starts = [];
   let at = 1;
   for (const len of lineLengths(head.lines, count)) { starts.push(at); at += len; }
   return starts;
 }
-$("beCancel").onclick = () => $("barEd").close();
-$("beDone").onclick = () => {
-  const { head, n, count, color } = barEd;
-  let starts = lineStarts(head, count).filter((x) => x !== n);
-  if ($("beLine").checked) starts.push(n);
-  starts.sort((a, b) => a - b);
+function setLines(head, starts, count) {
   const lines = starts.map((x, i) => (starts[i + 1] ?? count + 1) - x).join(" ");
   if (lines === lineLengths("", count).join(" ")) delete head.lines;   // the same as 4 to a line
   else head.lines = lines;
-  const tag = $("beTag").value.trim();
-  head.tags = { ...head.tags, [n]: color === "white" ? tag : { text: tag, color } };
-  if (!tag) delete head.tags[n];
-  if (!Object.keys(head.tags).length) delete head.tags;
-  saveAll(); $("barEd").close(); render();
-};
+}
+// a part's keys in the usual order, so the saved file stays easy to read
+const PART_KEYS = ["name", "bpm", "to", "bars", "countIn", "lines", "tags"];
+const tidy = (p) => Object.fromEntries(PART_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 
-// Auto scroll: the list shows the current song when the song changes, the map shows the
+// Edit → Bars works on the song as one list of bars: {part, beats, rest, tag, nl}, so a tag moves
+// with its bar. nl: the bar starts a line (null: its section has no "lines", so 4 to a line).
+// implode() writes the list back as the file has it: bars per part, tags and lines per section.
+function explode(s) {
+  const list = [];
+  for (const g of sections(s)) {
+    const head = s.parts[g.head], starts = head.lines === undefined ? null : lineStarts(head, g.bars.length);
+    g.bars.forEach((b, i) => list.push({ part: b.part, beats: b.beats, rest: b.rest, tag: (head.tags || {})[i + 1], nl: starts && starts.includes(i + 1) }));
+  }
+  return list;
+}
+function implode(s, list) {
+  for (const [j, p] of s.parts.entries()) { p.bars = formatBars(list.filter((b) => b.part === j)); delete p.lines; delete p.tags; }
+  for (const g of sections(s)) {
+    const mine = list.filter((b) => g.parts.includes(b.part)), head = s.parts[g.head];
+    const tags = Object.fromEntries(mine.flatMap((b, i) => (b.tag === undefined ? [] : [[i + 1, b.tag]])));
+    if (Object.keys(tags).length) head.tags = tags;
+    if (mine.some((b) => b.nl !== null)) setLines(head, mine.flatMap((b, i) => (i === 0 || b.nl ? [i + 1] : [])), mine.length);
+  }
+  s.parts = s.parts.map(tidy);
+}
+// Changes the song's bars and parts: fn(list, song) changes them; false: no change.
+function editBars(fn) {
+  const s = song(), list = explode(s);
+  if (fn(list, s) === false) return;
+  implode(s, list);
+  render();
+}
+const onlyBar = (list, i) => list.filter((b) => b.part === list[i].part).length === 1;
+const ONLY_BAR = "A part needs a bar. To remove the part, tap its bpm, then Delete part.";
+function stepBar(key, by) {
+  editBars((list) => { const b = list[sel - 1]; b[key] = Math.min(32, Math.max(key === "beats" ? 1 : 0, b[key] + by)); });
+}
+onDown($("beatsDown"), () => stepBar("beats", -1));
+onDown($("beatsUp"), () => stepBar("beats", 1));
+onDown($("restDown"), () => stepBar("rest", -1));
+onDown($("restUp"), () => stepBar("rest", 1));
+onDown($("copyBar"), () => editBars((list) => {
+  const b = list[sel - 1];
+  list.splice(sel, 0, { part: b.part, beats: b.beats, rest: 0, tag: undefined, nl: b.nl === null ? null : false });
+  sel++;
+}));
+onDown($("delBar"), () => editBars((list) => {
+  if (onlyBar(list, sel - 1)) return toast(ONLY_BAR), false;
+  list.splice(sel - 1, 1);
+  sel = 0;
+}));
+function moveBar(from, to, after) {
+  editBars((list) => {
+    const src = list[from - 1], dst = list[to - 1];
+    if (from === to) return false;
+    if (src.part !== dst.part && onlyBar(list, from - 1)) return toast(ONLY_BAR), false;
+    list.splice(from - 1, 1);
+    let at = to - 1 + (after ? 1 : 0);
+    if (at > from - 1) at--;
+    list.splice(at, 0, { ...src, part: dst.part, nl: dst.nl === null ? null : false });
+    sel = at + 1;
+  });
+}
+function movePart(from, to) {
+  editBars((list, s) => {
+    const at = to > from ? to - 1 : to;
+    if (at === from) return false;
+    const order = s.parts.map((_, j) => j);
+    order.splice(at, 0, order.splice(from, 1)[0]);
+    const parts = s.parts, now = [];
+    order.forEach((old, k) => { now[old] = k; });
+    s.parts = order.map((old) => parts[old]);
+    for (const b of list) b.part = now[b.part];
+    list.sort((x, y) => x.part - y.part);
+    sel = 0; panel = -1;
+  });
+}
+function deletePart(j) {
+  if (song().parts.length === 1) return toast("A song needs a part");
+  editBars((list, s) => {
+    s.parts.splice(j, 1);
+    const keep = list.filter((b) => b.part !== j);
+    for (const b of keep) if (b.part > j) b.part--;
+    list.splice(0, list.length, ...keep);
+    sel = 0; panel = -1;
+  });
+  toast("Part deleted. ↶ brings it back.");
+}
+// A name makes the part a section of its own; no name joins it to the section before.
+function renamePart(j, name) {
+  if (renaming !== j) return;
+  renaming = -1;
+  editBars((list, s) => { if (name) s.parts[j].name = name; else delete s.parts[j].name; });
+}
+function setPart(j, k, v) {
+  const s = song(), p = s.parts[j];
+  if (k === "countIn") {
+    if (!v) delete p.countIn;
+    else try { parseBars(v); p.countIn = v; } catch (e) { toast(`Count-in: ${e.message}`); }
+  } else if (k === "to" && !v) delete p.to;
+  else if (!v || !(Number(v) >= 20 && Number(v) <= 600)) toast("bpm must be a number from 20 to 600");
+  else p[k] = Number(v);
+  s.parts[j] = tidy(p);
+  barsKey = "";   // also when nothing changed: the field shows the value again
+  render();
+}
+function addPart() {
+  const s = song(), last = s.parts.at(-1);
+  s.parts.push({ name: `Part ${s.parts.length + 1}`, bpm: last.to ?? last.bpm, bars: "4x4" });
+  renaming = s.parts.length - 1; panel = -1; sel = 0; scrollEnd = true;
+  render();
+}
+
+// A tap outside a field ends typing there, so its change is kept before the screen changes.
+// (The iPhone keeps typing in a field when a button is tapped.)
+document.addEventListener("pointerdown", (e) => {
+  const a = document.activeElement;
+  if (a && a.tagName === "INPUT" && a !== e.target && $("bars").contains(a)) a.blur();
+}, true);
+
+// Edit → Bars: hold a bar or a part's ☰ for a moment, then drag it. A quick swipe scrolls as usual.
+const DRAG_HOLD_MS = 300;
+let drag = null, justDragged = false;
+$("bars").addEventListener("pointerdown", (e) => {
+  const el = view === "edit" && tool === "bars" && e.isPrimary && e.target.closest("[data-drag]");
+  if (!el) return;
+  drag = { el, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse", on: false, target: null };
+  drag.timer = setTimeout(startDrag, DRAG_HOLD_MS);
+});
+$("bars").addEventListener("contextmenu", (e) => { if (view === "edit") e.preventDefault(); });
+function startDrag() {
+  const d = drag;
+  if (!d || d.on) return;
+  d.on = true;
+  d.el.classList.add("dragging");
+  const what = d.el.dataset.drag === "bar" ? d.el.querySelector("b").textContent : song().parts[d.el.dataset.part].name || "Part";
+  d.ghost = h("div", { id: "ghost" }, what);
+  document.body.append(d.ghost);
+  d.scroll = setInterval(edgeScroll, 30);
+  dragTo(d.x, d.y);
+}
+function dragTo(x, y) {
+  const d = drag;
+  d.x = x; d.y = y;
+  d.ghost.style.left = `${x}px`; d.ghost.style.top = `${y}px`;
+  for (const m of document.querySelectorAll(".dropbefore, .dropafter, .dropabove")) m.classList.remove("dropbefore", "dropafter", "dropabove");
+  d.target = null;
+  if (d.el.dataset.drag === "bar") {
+    const b = document.elementFromPoint(x, y)?.closest("[data-drag='bar']");
+    if (!b) return;
+    const r = b.getBoundingClientRect(), after = x > r.left + r.width / 2;
+    b.classList.add(after ? "dropafter" : "dropbefore");
+    d.target = { bar: Number(b.dataset.bar), after };
+  } else {
+    // between the parts: before the first part whose middle is below the finger
+    const heads = [...$("bars").querySelectorAll("h3.parthead")];
+    const tops = heads.map((x) => x.getBoundingClientRect().top).concat($("addPart").getBoundingClientRect().top);
+    let at = 0;
+    while (at < heads.length && y > (tops[at] + tops[at + 1]) / 2) at++;
+    (heads[at] || $("addPart")).classList.add("dropabove");
+    d.target = { part: at };
+  }
+}
+// near the top or the bottom of the list, it scrolls by itself
+function edgeScroll() {
+  const sc = $("scroller"), r = sc.getBoundingClientRect();
+  const by = drag.y < r.top + 50 ? -12 : drag.y > r.bottom - 50 ? 12 : 0;
+  if (by) { sc.scrollTop += by; dragTo(drag.x, drag.y); }
+}
+function endDrag() {
+  const d = drag;
+  if (!d) return null;
+  drag = null;
+  clearTimeout(d.timer); clearInterval(d.scroll);
+  if (d.ghost) d.ghost.remove();
+  for (const m of document.querySelectorAll(".dragging, .dropbefore, .dropafter, .dropabove")) m.classList.remove("dragging", "dropbefore", "dropafter", "dropabove");
+  return d;
+}
+document.addEventListener("pointermove", (e) => {
+  const d = drag;
+  if (!d || !e.isPrimary) return;
+  if (!d.on) {
+    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+    if (!d.mouse) return void endDrag();   // a finger that moves at once scrolls
+    startDrag();
+  }
+  dragTo(e.clientX, e.clientY);
+});
+// while dragging, the finger moves the bar, not the list
+document.addEventListener("touchmove", (e) => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+document.addEventListener("pointerup", () => {
+  const d = endDrag();
+  if (!d || !d.on) return;
+  justDragged = true; setTimeout(() => { justDragged = false; }, 50);
+  const t = d.target;
+  if (t && "bar" in t) moveBar(Number(d.el.dataset.bar), t.bar, t.after);
+  if (t && "part" in t) movePart(Number(d.el.dataset.part), t.part);
+});
+document.addEventListener("pointercancel", endDrag);
+
+// Auto scroll: the list shows the current song when the song changes, the song view shows the
 // picked section when it opens and each new section while a song plays.
 // Only then, so it never pulls the list from under a finger.
 let sectionOf = [], sectionHeads = [], shownSection = -1, scrollKey = "";
@@ -256,18 +583,16 @@ function scrollToShow(el, top, smooth) {
   sc.scrollTo({ top: sc.scrollTop + by, behavior: smooth ? "smooth" : "auto" });
 }
 function autoScroll() {
-  const key = `${settings.mode}|${mapOpen}|${current}|${songs().length}`;
+  const key = `${settings.mode}|${!!view}|${current}|${songs().length}`;
   if (key === scrollKey) return;
   scrollKey = key;
-  if (mapOpen) {
+  if (view) {
     shownSection = sectionOf[picked().from];
     scrollToShow(sectionHeads[shownSection], true);
   } else {
     scrollToShow($("list").querySelector("li.on"), false);
   }
 }
-$("mapBtn").onclick = () => { mapOpen = true; render(); };
-onDown($("mapBack"), () => { mapOpen = false; render(); });
 $("loop").onchange = (e) => {
   const p = picked();
   if (e.target.checked) p.loopTo = p.from;      // a loop of the start bar, until you tap the first and the last bar
@@ -280,7 +605,7 @@ function renderFollower() {
   const s = leaderSong;
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
-  document.body.classList.remove("mapview");
+  document.body.classList.remove("songview", "editing");
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
   $("now").hidden = false;
   $("info").className = "";
@@ -318,7 +643,7 @@ function sectionName(s, part) {
   return "";
 }
 
-let nowBar = 0;   // the bar framed on the map page
+let nowBar = 0;   // the bar framed in the song view
 function frame() {
   if (player.playing) {
     const c = player.current();
@@ -337,11 +662,11 @@ function frame() {
       }
       drawDots(c, plain);
     }
-    if (c && mapOpen && !c.countIn && sectionOf[c.bar] !== shownSection) {
+    if (c && view && !c.countIn && sectionOf[c.bar] !== shownSection) {
       shownSection = sectionOf[c.bar];
       scrollToShow(sectionHeads[shownSection], true, true);
     }
-    const bar = c && mapOpen ? c.bar : 0;
+    const bar = c && view ? c.bar : 0;
     if (bar !== nowBar) {
       if (barButtons[nowBar]) barButtons[nowBar].classList.remove("now");
       if (barButtons[bar]) barButtons[bar].classList.add("now");
@@ -366,10 +691,10 @@ document.addEventListener("visibilitychange", () => {
 async function play() {
   try { await player.init(); } catch (e) { toast("Could not start audio: " + e.message); return; }
   const s = song();
-  // on stage a song always plays whole; in practice from the bar or the loop picked on the map page
+  // on stage a song always plays whole; in practice from the bar or the loop picked in the song view
   const p = onStage() ? { from: 1, loopTo: null } : picked();
   p.waiting = false;
-  const opts = { from: p.from, loopTo: p.loopTo, countInBars: Number(settings.countIn) };
+  const opts = { from: p.from, loopTo: p.loopTo };
   const ended = () => {
     // the song ended: on stage, get the next song ready
     lastStart = null;
@@ -471,8 +796,6 @@ $("emptyExample").onclick = loadExample;
 
 // ---- settings
 async function openSettings() {
-  $("countIn").value = String(settings.countIn);
-  $("jumpCountIns").checked = settings.jumpCountIns;
   $("vol").value = settings.volume;
   $("bandCode").value = settings.bandCode;
   renderRole();
@@ -521,8 +844,6 @@ async function updateApp() {
 }
 onDown($("settingsBtn"), openSettings);
 $("updateApp").onclick = updateApp;
-$("countIn").onchange = (e) => { settings.countIn = Number(e.target.value); saveAll(); };
-$("jumpCountIns").onchange = (e) => { settings.jumpCountIns = e.target.checked; saveAll(); };
 $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
@@ -564,7 +885,7 @@ function followStart(m) {
   log(`start "${m.song.name}" from bar ${m.from}${m.loopTo ? `, loop to ${m.loopTo}` : ""} at ${m.at.toFixed(0)} (offset ${band.offset.toFixed(1)} ±${band.err}, sound ${player.ctx && player.ctx.state})`);
   player.init().catch(() => {});      // wake the audio if the phone paused it
   // part count-ins only add clicks, so each phone follows its own switch
-  player.start(clicks(m.song, { from: m.from, loopTo: m.loopTo, countInBars: m.countInBars, jumpCountIns: settings.jumpCountIns }), () => render(), () => m.at - band.offset);
+  player.start(clicks(m.song, { from: m.from, loopTo: m.loopTo, jumpCountIns: settings.jumpCountIns }), () => render(), () => m.at - band.offset);
   render();
 }
 
@@ -713,133 +1034,98 @@ $("scan").onclick = async () => {
   render();
 };
 
-// ---- edit a song (practice mode). The editor changes a copy (draft); Save puts it in the set list.
-let draft = null;
-function openEditor() {
-  draft = structuredClone(song());
-  $("edName").value = draft.name;
-  $("edError").textContent = "";
-  renderEditor();
-  $("editor").showModal();
-  document.activeElement.blur();
+// ---- song view, Edit: the Count-in and Song sheets. A change saves at once, like the rest of Edit.
+function openSheet(id) {
+  if (id === "ciSheet") renderCountIn(); else renderSongSheet();
+  $(id).showModal();
+  document.activeElement.blur();   // open with nothing selected
 }
-function renderEditor() {
-  const steady = isSteady(draft);
-  for (const b of $("edType").children) b.classList.toggle("on", (b.dataset.type === "steady") === steady);
-  $("edSteady").hidden = !steady; $("edMap").hidden = steady;
-  if (steady) { $("edBpm").value = draft.bpm; $("edBeats").value = draft.beats; $("edNoAccent").checked = draft.accent === false; return; }
-  $("edCountIn").value = draft.countIn ?? "";
-  $("edParts").replaceChildren(...draft.parts.map(partCard));
-  showBarNumbers();
+
+// Count-in: none, 1 or 2 bars as long as the first bar, or bars typed (tempo map only).
+// None set in the file means 1 bar, so 1 bar leaves the file without "countIn".
+function countInText(s) {
+  const v = s.countIn ?? 1;
+  return typeof v === "string" ? `Bars ${v}` : ["None", "1 bar", "2 bars"][v];
 }
-// One part of a tempo map: name, bpm, the bpm it ends at (a ramp), and its bars.
-function partCard(p, j) {
-  const div = document.createElement("div");
-  div.className = "part";
-  div.innerHTML = `<div class="top"><input data-k="name" placeholder="Name (optional)" autocomplete="off">`
-    + `<button data-by="-1" aria-label="Move part up">↑</button><button data-by="1" aria-label="Move part down">↓</button><button class="danger" aria-label="Delete part">✕</button></div>`
-    + `<div class="two"><label>bpm <input data-k="bpm" type="number" inputmode="decimal"></label>`
-    + `<label>Ends at bpm <input data-k="to" type="number" inputmode="decimal" placeholder="same"></label></div>`
-    + `<label>Bars <input data-k="bars" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="4x8"></label>`
-    + (j > 0 ? `<label>Count-in over the part before <input data-k="countIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>` : "")
-    + `<div class="what"></div>`;
-  for (const input of div.querySelectorAll("input")) {
-    const k = input.dataset.k;
-    input.value = p[k] ?? "";
-    input.oninput = () => {
-      const v = input.value.trim();
-      if (!v) delete p[k];
-      else p[k] = k === "bpm" || k === "to" ? Number(v) : v;
-      showBarNumbers();
-    };
+function renderCountIn() {
+  const s = song(), v = s.countIn ?? 1, typed = typeof v === "string";
+  for (const b of $("ciSeg").children) {
+    b.classList.toggle("on", b.dataset.ci === (typed ? "bars" : String(v)));
+    b.hidden = b.dataset.ci === "bars" && isSteady(s);
   }
-  const parts = draft.parts;
-  for (const b of div.querySelectorAll("[data-by]")) {
-    const to = j + Number(b.dataset.by);
-    b.disabled = to < 0 || to >= parts.length;
-    b.onclick = () => { [parts[j], parts[to]] = [parts[to], parts[j]]; renderEditor(); };
-  }
-  const del = div.querySelector(".danger");
-  del.disabled = parts.length === 1;
-  del.onclick = () => { parts.splice(j, 1); renderEditor(); };
-  return div;
+  $("ciBarsRow").hidden = !typed;
+  if (typed) $("ciBars").value = v;
+  $("jumpRow").hidden = isSteady(s);
+  $("jumpCountIns").checked = settings.jumpCountIns;
 }
-// Under each part's bars: how many, and their bar numbers in the song. Or what is wrong.
-function showBarNumbers() {
-  let n = 0;
-  [...$("edParts").children].forEach((div, j) => {
-    const what = div.querySelector(".what");
-    try {
-      if (!draft.parts[j].bars) throw new Error("Type the bars, like 4x8");
-      const count = parseBars(draft.parts[j].bars).length;
-      // after a wrong part the bar numbers are unknown: only the count
-      what.textContent = `${count} bar${count > 1 ? "s" : ""}` + (Number.isNaN(n) ? "" : count === 1 ? ` · bar ${n + 1}` : ` · bars ${n + 1}–${n + count}`);
-      what.classList.remove("bad");
-      n += count;
-    } catch (e) { what.textContent = e.message; what.classList.add("bad"); n = NaN; }
-  });
-}
-$("edName").oninput = (e) => { draft.name = e.target.value; };
-$("edBpm").oninput = (e) => { draft.bpm = Number(e.target.value); };
-$("edBeats").oninput = (e) => { draft.beats = Number(e.target.value); };
-$("edNoAccent").onchange = (e) => { if (e.target.checked) draft.accent = false; else delete draft.accent; };
-$("edCountIn").oninput = (e) => { const v = e.target.value.trim(); if (v) draft.countIn = v; else delete draft.countIn; };
-// Steady ⇄ Tempo map. A steady song becomes one part of 8 bars; a map becomes its first bpm and bar.
-for (const b of $("edType").children) {
+for (const b of $("ciSeg").children) {
   b.onclick = () => {
-    const toSteady = b.dataset.type === "steady";
-    if (toSteady === isSteady(draft)) return;
-    if (toSteady) {
-      const first = draft.parts[0];
-      let beats = 4;
-      try { beats = parseBars(first.bars)[0].beats; } catch {}
-      draft = { name: draft.name, bpm: first.bpm || 120, beats };
-    } else {
-      draft = { name: draft.name, parts: [{ name: "Part 1", bpm: draft.bpm || 120, bars: `${draft.beats || 4}x8` }] };
-    }
-    renderEditor();
+    const s = song();
+    if (b.dataset.ci === "bars") { if (typeof s.countIn !== "string") s.countIn = String(bars(s)[0].beats); }
+    else if (b.dataset.ci === "1") delete s.countIn;
+    else s.countIn = Number(b.dataset.ci);
+    renderCountIn(); render();
   };
 }
-$("edAddPart").onclick = () => {
-  const last = draft.parts.at(-1);
-  draft.parts.push({ bpm: last.to ?? last.bpm ?? 120, bars: "4x4" });
-  renderEditor();
-  $("edParts").lastChild.scrollIntoView({ block: "center" });
+$("ciBars").onchange = (e) => {
+  const v = e.target.value.trim();
+  try { parseBars(v); song().countIn = v; } catch (err) { toast(`Count-in: ${err.message}`); }
+  renderCountIn(); render();
 };
+$("jumpCountIns").onchange = (e) => { settings.jumpCountIns = e.target.checked; saveAll(); render(); };
+$("ciDone").onclick = () => $("ciSheet").close();
+
+// Song: name, steady or tempo map, its place in the list, delete
+function renderSongSheet() {
+  const s = song();
+  $("songName").value = s.name;
+  for (const b of $("songType").children) b.classList.toggle("on", (b.dataset.type === "steady") === isSteady(s));
+  $("songUp").disabled = current === 0;
+  $("songDown").disabled = current >= songs().length - 1;
+}
+$("songName").onchange = (e) => {
+  const name = e.target.value.trim();
+  if (name) song().name = name; else toast("A song needs a name");
+  renderSongSheet(); render();
+};
+// Steady ⇄ Tempo map. A steady song becomes one part of 8 bars; a map becomes its first bpm and bar.
+for (const b of $("songType").children) {
+  b.onclick = () => {
+    const s = song(), toSteady = b.dataset.type === "steady";
+    if (toSteady === isSteady(s)) return;
+    const countIn = typeof s.countIn === "number" ? { countIn: s.countIn } : {};
+    songs()[current] = toSteady
+      ? { name: s.name, bpm: s.parts[0].bpm, beats: bars(s)[0].beats, ...countIn }
+      : { name: s.name, ...countIn, parts: [{ name: "Part 1", bpm: s.bpm, bars: `${s.beats}x8` }] };
+    sel = 0; panel = -1; renaming = -1;
+    renderSongSheet(); render();
+  };
+}
 function move(by) {
   const to = current + by;
   if (to < 0 || to >= songs().length) return;
   const list = songs();
   [list[current], list[to]] = [list[to], list[current]];
-  current = to; saveAll(); render();
+  current = to; saveAll(); renderSongSheet(); render();
 }
-$("edit").onclick = openEditor;
-$("edUp").onclick = () => move(-1);
-$("edDown").onclick = () => move(1);
-$("edCancel").onclick = () => $("editor").close();
-$("edDelete").onclick = () => {
+$("songUp").onclick = () => move(-1);
+$("songDown").onclick = () => move(1);
+$("songDelete").onclick = () => {
   if (!confirm(`Delete "${song().name}"?`)) return;
   songs().splice(current, 1);
   current = Math.min(current, songs().length - 1);
-  saveAll(); $("editor").close(); render();
+  closeSong(); saveAll(); render();
 };
-$("edSave").onclick = () => {
-  // the keys in the usual order, so the saved file stays easy to read
-  const d = draft, name = d.name.trim();
-  // the first part has no count-in of its own (the song's count-in covers it)
-  const part = (p, j) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars,
-    ...(j > 0 && p.countIn !== undefined ? { countIn: p.countIn } : {}),
-    ...(p.lines !== undefined ? { lines: p.lines } : {}), ...(p.tags !== undefined ? { tags: p.tags } : {}) });
-  const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats, ...(d.accent === false ? { accent: false } : {}) }
-    : { name, ...(d.countIn !== undefined ? { countIn: d.countIn } : {}), parts: d.parts.map(part) };
-  try { checkSetlist({ songs: [s] }); } catch (e) { $("edError").textContent = e.message.replace(/^Song 1 \([^)]*\)(: |, )/, ""); return; }
-  songs()[current] = s; saveAll(); $("editor").close(); render();
-};
+$("songDone").onclick = () => $("songSheet").close();
+
+// + Add song: a steady song after the current one, opened in Edit with its Song sheet
 $("add").onclick = () => {
   if (!setlist) setlist = { songs: [] };
   songs().splice(current + 1, 0, { name: "New song", bpm: 120, beats: 4 });
   if (songs().length > 1) current++;
-  saveAll(); render(); openEditor();
+  saveAll();
+  openSong(); view = "edit"; render();
+  openSheet("songSheet");
 };
 
 render();

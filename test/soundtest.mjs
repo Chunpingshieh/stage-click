@@ -30,9 +30,9 @@ try {
   ` }, T.sessionId);
   await T.go(URL_);
   const list = await (await fetch(URL_ + "example-setlist.json")).json();
-  delete list.songs[2].countIn;    // the song with bars: no count-in (Settings say 0), so bar numbers show at once
+  list.songs[2].countIn = 0;    // the song with bars: no count-in, so bar numbers show at once
   const example = JSON.stringify(list);
-  await T.eval(`localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", countIn:0, volume:80})); localStorage.setItem("sc.setlist", ${JSON.stringify(example)}); localStorage.setItem("sc.current", "2"); localStorage.removeItem("sc.log"); true`);
+  await T.eval(`localStorage.setItem("sc.settings", JSON.stringify({mode:"practice", volume:80})); localStorage.setItem("sc.setlist", ${JSON.stringify(example)}); localStorage.setItem("sc.current", "2"); localStorage.removeItem("sc.log"); true`);
   await T.go(URL_);
   const js = (code) => T.eval(code);
   const tapStart = () => js(`document.getElementById("play").click(); true`);
