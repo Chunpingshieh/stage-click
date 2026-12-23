@@ -73,7 +73,7 @@ dialog input[type="range"] { padding: 0; border: 0; background: none; height: 36
 
 /* Song view. Play: pick the bar to start at, or a range of bars to loop. Edit: change the song. */
 body:not(.songview) .song-only, body:not(.editing) .edit-only { display: none !important; }
-body.songview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add) { display: none !important; }
+body.songview :is(.modes, #bandBtn, #settingsBtn, #now .row, #listbar, #list, #noSongs, #add) { display: none !important; }
 #songBack { padding: 0 14px; }
 #viewSeg button { white-space: nowrap; }
 #viewSeg button.on[data-view="edit"] { background: #5a3d0a; color: #ffd27a; }
@@ -166,6 +166,38 @@ body.editing #bars .grid button { border-style: dashed; }
 #list li.on .name { color: var(--accent); font-weight: 600; }
 body.playing #list li { opacity: 0.5; }
 body.playing #list li.on { opacity: 1; }
+
+/* Practice: the list bar (list name, Edit) above the songs */
+#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#listBtn { flex: 1; min-width: 0; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#listBtn small { color: var(--dim); font-weight: 400; }
+#noSongs { color: var(--dim); text-align: center; }
+
+/* The list's Edit: rename, drag ☰, tick songs to copy or delete them */
+body:not(.listedit) .listedit-only { display: none !important; }
+body.listedit :is(.modes, #bandBtn, #settingsBtn, #now, #listbar, #noSongs, #add) { display: none !important; }
+#listEditHead { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
+#listEditHead b { flex: 1; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#listEditHint { margin: 0 0 8px; }
+#list li.edit { align-items: center; padding: 6px 0; gap: 8px; }
+#list li.edit .tick { min-height: 44px; width: 44px; padding: 0; border: 0; background: none; flex: none; }
+#list li.edit .tick::before { content: ""; display: block; margin: auto; width: 24px; height: 24px; border: 2px solid var(--dim); border-radius: 6px; }
+#list li.edit.ticked .tick::before { background: var(--accent); border-color: var(--accent); }
+#list li.edit input { flex: 1; min-width: 0; min-height: 40px; padding: 6px 8px; background: none; border: 1px solid transparent; border-radius: 8px; -webkit-user-select: text; user-select: text; }
+#list li.edit input:focus { border-color: var(--accent); background: #000; outline: none; }
+#list li.edit .grip { color: var(--dim); font-size: 22px; padding: 8px 10px; touch-action: none; cursor: grab; }
+#list li.lift { position: relative; z-index: 2; background: #2a2a2a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6); }
+#list li.dropabove { box-shadow: 0 -3px 0 var(--accent); }
+#list li.dropbelow { box-shadow: 0 3px 0 var(--accent); }
+#listActs { position: sticky; bottom: 0; margin: 0; padding: 10px 0; background: var(--bg); }
+
+/* Lists and Copy to: a list to pick from, in a sheet */
+ol.pick { list-style: none; margin: 0 0 8px; padding: 0; }
+ol.pick li { display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 8px; min-height: 52px; border-bottom: 1px solid var(--line); }
+ol.pick li .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+ol.pick li .meta { color: var(--dim); font-size: 15px; }
+ol.pick li.on .name { color: var(--accent); font-weight: 600; }
+ol.pick li .more { border: 0; background: none; font-size: 20px; padding: 0 10px; }
 
 body:not(.practice) .practice-only { display: none !important; }
 body.practice .stage-only { display: none !important; }

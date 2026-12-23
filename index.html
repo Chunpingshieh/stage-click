@@ -28,6 +28,7 @@
     <button data-view="edit">✎ Edit</button>
   </div>
   <button id="undo" class="edit-only" aria-label="Undo">↶</button>
+  <div id="listEditHead" class="listedit-only"><b id="listEditTitle"></b><button id="listDone" class="primary">Done</button></div>
 </header>
 <div id="bandBar" hidden></div>
 
@@ -70,10 +71,17 @@
   <div id="scroller">
   <div id="bars" class="song-only"></div>
 
+  <!-- Practice: the list played now. Its name opens all lists; Edit renames, moves, copies and deletes songs. -->
+  <div id="listbar" class="practice-only leader-only">
+    <button id="listBtn"><span id="listName"></span> <small>▾</small></button>
+    <button id="listEditBtn">✎ Edit</button>
+  </div>
+  <p id="listEditHint" class="small listedit-only">Tap a name to rename it. Drag ☰ to move a song. Tick songs to copy or delete them.</p>
   <ol id="list" class="practice-only leader-only"></ol>
-  <div id="files" class="row practice-only leader-only">
-    <button id="open">Open file</button>
-    <button id="save">Save file</button>
+  <p id="noSongs" class="practice-only leader-only" hidden>No songs in this list yet.</p>
+  <div id="listActs" class="row listedit-only">
+    <button id="copySongs">⧉ Copy to…</button>
+    <button id="delSongs" class="danger">🗑 Delete</button>
   </div>
   <button id="add" class="practice-only leader-only wide">+ Add song</button>
 
@@ -143,12 +151,32 @@
     <button data-type="steady">Steady</button>
     <button data-type="map">Tempo map</button>
   </div>
-  <div class="row">
-    <button id="songUp">Move up</button>
-    <button id="songDown">Move down</button>
-  </div>
   <button id="songDelete" class="wide danger">Delete song</button>
   <button id="songDone" class="wide">Done</button>
+</dialog>
+
+<!-- Lists: tap outside a sheet to close it -->
+<dialog id="listsSheet" class="sheet">
+  <h2>Lists</h2>
+  <ol id="lists" class="pick"></ol>
+  <button id="newList" class="wide">+ New list</button>
+  <div class="row">
+    <button id="open">Open file</button>
+    <button id="backup">Back up all lists</button>
+  </div>
+</dialog>
+
+<dialog id="listMenu" class="sheet">
+  <h2 id="menuTitle"></h2>
+  <button id="shareList" class="wide">📤 Share list</button>
+  <button id="renameList" class="wide">Rename</button>
+  <button id="copyList" class="wide">⧉ Copy list</button>
+  <button id="deleteList" class="wide danger">🗑 Delete list</button>
+</dialog>
+
+<dialog id="copySheet" class="sheet">
+  <h2 id="copyTitle"></h2>
+  <ol id="copyTargets" class="pick"></ol>
 </dialog>
 
 <input type="file" id="file" hidden>

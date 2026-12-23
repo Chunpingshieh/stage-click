@@ -226,3 +226,21 @@ export function formatSetlist(data) {
   const top = j(rest).slice(1, -1);
   return `{${top ? top + ", " : ""}"songs": [\n${songs.join(",\n")}\n]}\n`;
 }
+
+// A backup: every list on the phone in one file, {"lists": [{"title": …, "songs": […]}, …]}.
+export function formatBackup(lists) {
+  return `{"lists": [\n${lists.map((l) => formatSetlist(l).trim()).join(",\n")}\n]}\n`;
+}
+
+// A file is one list ({"title", "songs"}, title optional) or a backup ({"lists": […]}).
+// Gives the lists in it, each with a title. Throws an Error that says what is wrong.
+export function readSetlistFile(data, fallbackTitle) {
+  const one = !(data && Array.isArray(data.lists));
+  const lists = one ? [data] : data.lists;
+  if (!lists.length) throw new Error("The file has no lists");
+  return lists.map((l, i) => {
+    try { checkSetlist(l); } catch (e) { throw new Error(one ? e.message : `List ${i + 1}: ${e.message}`); }
+    const title = typeof l.title === "string" && l.title.trim() ? l.title.trim() : one ? fallbackTitle : `List ${i + 1}`;
+    return { ...l, title };
+  });
+}
