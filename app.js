@@ -37,7 +37,7 @@ const store = {
   },
 };
 let setlist = store.get("setlist", null);
-let settings = { mode: "stage", countIn: 1, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
+let settings = { mode: "stage", countIn: 1, jumpCountIns: false, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
 const songs = () => (setlist ? setlist.songs : []);
 const following = () => band.role === "follower";
@@ -313,7 +313,15 @@ function frame() {
       const s = song();
       const plain = noAccent(s);
       const where = c.countIn ? "Count-in" : plain ? "" : [sectionName(s, c.part), `bar ${c.bar}`].filter(Boolean).join(" · ");
-      $("info").textContent = [where, `${Math.round(c.bpm)} bpm`].filter(Boolean).join(" · ");
+      const text = [where, `${Math.round(c.bpm)} bpm`].filter(Boolean).join(" · ");
+      $("info").textContent = text;
+      if (c.countInTo) {
+        // during a count-in to the next part: its bpm in blue
+        const to = document.createElement("span");
+        to.className = "countinto";
+        to.textContent = ` · Count-in ${Math.round(c.countInTo)}`;
+        $("info").append(to);
+      }
       drawDots(c, plain);
     }
     if (c && mapOpen && !c.countIn && sectionOf[c.bar] !== shownSection) {
@@ -362,9 +370,9 @@ async function play() {
     lastStart = { k: "start", song: s, ...opts, at };
     log(`start "${s.name}" from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
     band.send(lastStart);
-    player.start(clicks(s, opts), ended, () => at);
+    player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended, () => at);
   } else {
-    player.start(clicks(s, opts), ended);
+    player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended);
   }
   keepAwake(true);
   render();
@@ -451,6 +459,7 @@ $("emptyExample").onclick = loadExample;
 // ---- settings
 async function openSettings() {
   $("countIn").value = String(settings.countIn);
+  $("jumpCountIns").checked = settings.jumpCountIns;
   $("vol").value = settings.volume;
   $("bandCode").value = settings.bandCode;
   renderRole();
@@ -500,6 +509,7 @@ async function updateApp() {
 onDown($("settingsBtn"), openSettings);
 $("updateApp").onclick = updateApp;
 $("countIn").onchange = (e) => { settings.countIn = Number(e.target.value); saveAll(); };
+$("jumpCountIns").onchange = (e) => { settings.jumpCountIns = e.target.checked; saveAll(); };
 $("example").onclick = () => { $("settings").close(); loadExample(); };
 $("settingsClose").onclick = () => $("settings").close();
 
@@ -540,7 +550,8 @@ function followStart(m) {
   leaderSong = m.song;
   log(`start "${m.song.name}" from bar ${m.from}${m.loopTo ? `, loop to ${m.loopTo}` : ""} at ${m.at.toFixed(0)} (offset ${band.offset.toFixed(1)} ±${band.err}, sound ${player.ctx && player.ctx.state})`);
   player.init().catch(() => {});      // wake the audio if the phone paused it
-  player.start(clicks(m.song, { from: m.from, loopTo: m.loopTo, countInBars: m.countInBars }), () => render(), () => m.at - band.offset);
+  // part count-ins only add clicks, so each phone follows its own switch
+  player.start(clicks(m.song, { from: m.from, loopTo: m.loopTo, countInBars: m.countInBars, jumpCountIns: settings.jumpCountIns }), () => render(), () => m.at - band.offset);
   render();
 }
 
@@ -717,6 +728,7 @@ function partCard(p, j) {
     + `<div class="two"><label>bpm <input data-k="bpm" type="number" inputmode="decimal"></label>`
     + `<label>Ends at bpm <input data-k="to" type="number" inputmode="decimal" placeholder="same"></label></div>`
     + `<label>Bars <input data-k="bars" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="4x8"></label>`
+    + (j > 0 ? `<label>Count-in over the part before <input data-k="countIn" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="none"></label>` : "")
     + `<div class="what"></div>`;
   for (const input of div.querySelectorAll("input")) {
     const k = input.dataset.k;
@@ -801,7 +813,9 @@ $("edDelete").onclick = () => {
 $("edSave").onclick = () => {
   // the keys in the usual order, so the saved file stays easy to read
   const d = draft, name = d.name.trim();
-  const part = (p) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars,
+  // the first part has no count-in of its own (the song's count-in covers it)
+  const part = (p, j) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars,
+    ...(j > 0 && p.countIn !== undefined ? { countIn: p.countIn } : {}),
     ...(p.lines !== undefined ? { lines: p.lines } : {}), ...(p.tags !== undefined ? { tags: p.tags } : {}) });
   const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats, ...(d.accent === false ? { accent: false } : {}) }
     : { name, ...(d.countIn !== undefined ? { countIn: d.countIn } : {}), parts: d.parts.map(part) };

@@ -64,6 +64,7 @@ A JSON file. `bpm` always means clicks per minute.
   - `lines`: optional, on a section's first part. How many bars each line of the map page shows, like `"4 4 2 6"`. Bars past it, or all bars without it, go 4 to a line.
   - `tags`: optional, on a section's first part. Short texts for bars, by bar number inside the section: `{"8": "🥁 fill"}` tags the section's 8th bar.
   - `countIn`: optional, written like `bars`, played at the first part's bpm. Without it, the count-in setting is used (0, 1 or 2 bars).
+  - `countIn` on a later part (beta): optional, written like `bars`. Count-in clicks at this part's bpm play on top of the clicks before it and end where this part starts, so a tempo jump gets counted in. They add no time. They play only when Settings (⚙) → "Count-ins at tempo jumps (beta)" is on; each phone has its own switch. The screen keeps showing the bar you play, with "Count-in 150" in blue. Starting at that part's first bar on the map page gives the usual 1 count-in bar instead, and a loop adds none when it goes back to its first bar.
 - The first click of each bar is the accent. Count-in clicks are pitched 5 semitones higher.
 
 ## Files

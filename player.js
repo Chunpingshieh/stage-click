@@ -196,11 +196,14 @@ export class Player {
     this.playing = false;
   }
 
-  // The click you hear right now (for the screen), or null.
+  // The click you hear right now (for the screen), or null. A count-in on top of other clicks (layer) is not shown.
   current() {
     if (!this.ctx) return null;
     const now = this.ctx.currentTime;
-    while (this.queue.length && this.queue[0].at <= now) this.shown = this.queue.shift().click;
+    while (this.queue.length && this.queue[0].at <= now) {
+      const { click } = this.queue.shift();
+      if (!click.layer) this.shown = click;
+    }
     return this.shown;
   }
 }
