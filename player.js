@@ -18,20 +18,20 @@ export class Player {
   onState = null;         // runs when the sound turns on or off
   log = () => {};         // the app sets this: one line of what happened
 
-  get running() { return !!this.ctx && this.ctx.state === "running"; }
+  stuck = false;          // the state says "running", but the audio clock stands still
+  wokeAt = null;          // when a tap last tried to turn the sound on, while it stayed off
+
+  get running() { return !!this.ctx && this.ctx.state === "running" && !this.stuck; }
 
   // Makes the sound ready, still off. Works without a tap (a phone that rejoins the band by itself).
   create() {
     if (this.ctx) return;
     // iPhone: play even when the side switch is on silent (Safari 16.4+)
     if (navigator.audioSession) navigator.audioSession.type = "playback";
-    this.ctx = new AudioContext({ latencyHint: "interactive" });
-    this.gain = this.ctx.createGain();
-    this.gain.connect(this.ctx.destination);
-    this.setVolume(this.volume);
-    // the audio clock jumps when the sound stops and starts again: measure it anew
-    this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
-    setInterval(() => this.readAudioClock(), 100);
+    this.open();
+    setInterval(() => { this.watchClock(); this.readAudioClock(); }, 100);
+    // iPhone: back from another app, the sound can stay "interrupted". Suspend and resume often brings it back.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.ctx.state !== "running") this.kick(); });
     const load = async (name) => {
       const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
       return this.ctx.decodeAudioData(data);
@@ -39,21 +39,77 @@ export class Player {
     this.loading = Promise.all([load("accent"), load("normal")]).then(([a, n]) => { this.buffers.accent = a; this.buffers.normal = n; });
   }
 
+  open() {
+    this.ctx = new AudioContext({ latencyHint: "interactive" });
+    this.gain = this.ctx.createGain();
+    this.gain.connect(this.ctx.destination);
+    this.setVolume(this.volume);
+    this.stuck = false;
+    this.clockAt = { t: -1, ms: 0 };
+    // the audio clock jumps when the sound stops and starts again: measure it anew
+    this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
+  }
+
+  // iPhone: back from another app, the state can say "running" while the audio clock stands still, and no sound comes out.
+  watchClock() {
+    const t = this.ctx.currentTime, ms = performance.now();
+    if (t !== this.clockAt.t || this.ctx.state !== "running" || document.hidden) this.clockAt = { t, ms };
+    const stuck = ms - this.clockAt.ms > 1000;
+    if (this.running) this.wokeAt = null;
+    if (stuck === this.stuck) return;
+    this.stuck = stuck;
+    this.log(stuck ? "sound stuck: the audio clock stands still" : "audio clock moves again");
+    if (stuck) this.kick();
+    if (this.onState) this.onState();
+  }
+
+  kick() {
+    this.log(`sound ${this.ctx.state}: suspend and resume`);
+    const ctx = this.ctx;
+    ctx.suspend().then(() => ctx.resume()).catch(() => {});
+  }
+
   // Call from a tap: browsers only turn the sound on after a user gesture.
   async init() {
     this.create();
     const woken = this.wake();    // before any wait, while the tap still counts
     await this.loading;
-    await woken;
+    // iPhone: resume can hang for good after a switch to another app. Do not wait for it:
+    // the clicks start when the sound comes back, and the next tap makes new audio (see wake).
+    await Promise.race([woken, new Promise((ok) => setTimeout(ok, 300))]);
   }
 
   // iPhone: sound turns on only inside a tap. Resume, and play a silent sound right away.
+  // When the sound stays off after an earlier tap, or its clock stands still, make new audio instead.
   wake() {
+    if (!this.running) {
+      const ms = performance.now();
+      if (this.stuck || (this.wokeAt !== null && ms - this.wokeAt > 500)) this.renew();
+      if (this.wokeAt === null) this.wokeAt = ms;
+    }
     const src = this.ctx.createBufferSource();
     src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     src.connect(this.ctx.destination);
     src.start();
     return this.ctx.resume();
+  }
+
+  // Throws away audio that will not turn on, and makes new audio. A song that plays goes on.
+  renew() {
+    const old = this.ctx;
+    this.log(`sound ${old.state}${this.stuck ? ", stuck" : ""}: make new audio`);
+    old.onstatechange = null;
+    for (const q of this.queue) { try { q.src.stop(); } catch {} }
+    old.close().catch(() => {});
+    this.open();
+    this.wokeAt = null;
+    this.maps = [];
+    if (!this.playing) return;
+    // Clicks handed to the old audio are lost. Without a band, the song goes on from where the sound stopped.
+    // In a band, schedule() finds the first click again from the band clock.
+    if (!this.at) this.t0 += this.ctx.currentTime - old.currentTime;
+    if (this.endAt !== null) this.endAt = this.ctx.currentTime + 0.5;
+    this.queue = [];
   }
 
   // The audio clock and performance.now() run apart a little, so keep measuring.
