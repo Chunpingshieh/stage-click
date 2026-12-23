@@ -21,6 +21,10 @@ export function parseBars(text) {
   return bars;
 }
 
+// A tag in the file is a text (white), or {"text": "fill", "color": "purple"}.
+export const TAG_COLORS = ["white", "red", "yellow", "green", "blue", "purple"];
+export const tagOf = (v) => (v && typeof v === "object" ? { text: v.text, color: v.color ?? "white" } : { text: v, color: "white" });
+
 export const isSteady = (song) => !song.parts;
 // A steady song can have no accent: every click sounds the same, count-in too.
 export const noAccent = (song) => isSteady(song) && song.accent === false;
@@ -57,7 +61,9 @@ export function checkSetlist(data) {
       if (p.tags !== undefined) {
         if (!p.tags || typeof p.tags !== "object" || Array.isArray(p.tags)) throw new Error(`${pw}: "tags" must be like {"8": "fill"}`);
         for (const [k, v] of Object.entries(p.tags)) {
-          if (!/^[1-9]\d*$/.test(k) || typeof v !== "string") throw new Error(`${pw}: tag "${k}" must be a bar number with a text, like "8": "fill"`);
+          const t = tagOf(v);
+          if (!/^[1-9]\d*$/.test(k) || typeof t.text !== "string") throw new Error(`${pw}: tag "${k}" must be a bar number with a text, like "8": "fill"`);
+          if (!TAG_COLORS.includes(t.color)) throw new Error(`${pw}: tag "${k}" has a wrong color. Use ${TAG_COLORS.join(", ")}`);
         }
       }
     });

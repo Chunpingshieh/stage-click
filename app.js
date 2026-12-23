@@ -1,4 +1,4 @@
-import { bars, checkSetlist, clicks, formatSetlist, isSteady, lineLengths, noAccent, parseBars } from "./song.js";
+import { bars, checkSetlist, clicks, formatSetlist, isSteady, lineLengths, noAccent, parseBars, TAG_COLORS, tagOf } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -170,13 +170,13 @@ function renderMap(s) {
       grid.className = "grid";
       grid.style.gridTemplateColumns = `repeat(${Math.min(Math.max(4, len), 8)}, 1fr)`;
       for (const b of g.bars.slice(k, k + len)) {
-        const n = b.bar - first + 1, tag = tags[n];
+        const n = b.bar - first + 1, tag = tagOf(tags[n]);
         const btn = document.createElement("button");
         btn.dataset.bar = b.bar;
         btn.innerHTML = `<b></b><small></small>`;
         btn.firstChild.textContent = b.beats;
-        btn.lastChild.textContent = tag || b.bar;
-        btn.lastChild.classList.toggle("tag", !!tag);
+        btn.lastChild.textContent = tag.text || b.bar;
+        if (tag.text) btn.lastChild.className = `tag ${tag.color}`;
         btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
         btn.onclick = () => (editingMap ? editBar(s, g, n) : choose(b.bar, b.bar));
         barButtons[b.bar] = btn;
@@ -204,10 +204,23 @@ function editBar(s, g, n) {
   $("beWhere").textContent = `${g.name}, bar ${n} of ${g.bars.length}`;
   $("beLine").checked = lineStarts(head, g.bars.length).includes(n);
   $("beLine").disabled = n === 1;   // the first bar of a section always starts a line
-  $("beTag").value = (head.tags || {})[n] || "";
+  const tag = tagOf((head.tags || {})[n]);
+  $("beTag").value = tag.text || "";
+  pickColor(tag.color);
   $("barEd").showModal();
   document.activeElement.blur();
 }
+function pickColor(color) {
+  barEd.color = color;
+  for (const b of $("beColors").children) b.setAttribute("aria-pressed", b.dataset.color === color);
+}
+$("beColors").append(...TAG_COLORS.map((color) => {
+  const b = document.createElement("button");
+  b.className = color; b.dataset.color = color;
+  b.setAttribute("aria-label", color);
+  b.onclick = () => pickColor(color);
+  return b;
+}));
 function lineStarts(head, count) {
   const starts = [];
   let at = 1;
@@ -216,7 +229,7 @@ function lineStarts(head, count) {
 }
 $("beCancel").onclick = () => $("barEd").close();
 $("beDone").onclick = () => {
-  const { head, n, count } = barEd;
+  const { head, n, count, color } = barEd;
   let starts = lineStarts(head, count).filter((x) => x !== n);
   if ($("beLine").checked) starts.push(n);
   starts.sort((a, b) => a - b);
@@ -224,7 +237,7 @@ $("beDone").onclick = () => {
   if (lines === lineLengths("", count).join(" ")) delete head.lines;   // the same as 4 to a line
   else head.lines = lines;
   const tag = $("beTag").value.trim();
-  head.tags = { ...head.tags, [n]: tag };
+  head.tags = { ...head.tags, [n]: color === "white" ? tag : { text: tag, color } };
   if (!tag) delete head.tags[n];
   if (!Object.keys(head.tags).length) delete head.tags;
   saveAll(); $("barEd").close(); render();
