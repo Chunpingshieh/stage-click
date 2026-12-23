@@ -54,6 +54,7 @@ A JSON file. `bpm` always means clicks per minute.
 ```
 
 - **Steady song**: `bpm` and `beats` (clicks per bar). It clicks until you press Stop.
+  - `"accent": false`: optional. Every click sounds the same, count-in too, for songs whose bar shifts in the middle. `beats` still sets the count-in length. The screen shows one dot that blinks on every click.
 - **Song with a tempo map**: a list of `parts`, played in order. It stops by itself after the last bar.
   - `bars`: bars separated by spaces. `5` is a bar of 5 clicks. `5x8` is 8 such bars. `r3.5` adds 3.5 beats of silence after the bar before it.
   - `to`: makes the part a ramp. The bpm changes evenly per click, from `bpm` on the first click to `to` on the last.

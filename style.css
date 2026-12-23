@@ -135,6 +135,8 @@ dialog input, dialog select {
   background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
 }
 .small { color: var(--dim); font-size: 14px; }
+dialog label.check { display: flex; align-items: center; gap: 10px; color: var(--text); }
+dialog label.check input { width: 26px; min-height: 26px; height: 26px; margin: 0; accent-color: var(--accent); }
 .error { color: #ff7b6b; min-height: 1em; }
 #empty { text-align: center; padding: 20px 0; color: var(--dim); }
 #toast {

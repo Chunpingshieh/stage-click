@@ -1,4 +1,4 @@
-import { bars, checkSetlist, clicks, formatSetlist, isSteady, parseBars } from "./song.js";
+import { bars, checkSetlist, clicks, formatSetlist, isSteady, noAccent, parseBars } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -59,7 +59,7 @@ function pickText(s) {
   const name = sectionName(s, bars(s)[p.from - 1].part);
   return `From bar ${p.from}` + (name ? ` · ${name}` : "");
 }
-const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${s.beats} beats` : `Tempo map · starts at ${s.parts[0].bpm} bpm`);
+const summary = (s) => (isSteady(s) ? `${s.bpm} bpm · ${noAccent(s) ? "no accent" : `${s.beats} beats`}` : `Tempo map · starts at ${s.parts[0].bpm} bpm`);
 
 // ---- screen
 function render() {
@@ -206,20 +206,25 @@ function renderFollower() {
   if (!player.playing) { $("info").textContent = s ? summary(s) : ""; drawDots(null); }
 }
 
-let dotsKey = "";
-function drawDots(click) {
+let dotsKey = "", blinkClick = null, blinkAt = 0;
+// plain (no accent): one dot that blinks on every click, since the bar can shift
+function drawDots(click, plain = false) {
   const d = $("dots");
-  const key = click ? `${click.beats}|${click.countIn}` : "";
+  const key = click ? `${plain ? 1 : click.beats}|${click.countIn}|${plain}` : "";
   if (key !== dotsKey) {
     dotsKey = key;
-    d.replaceChildren(...Array.from({ length: click ? click.beats : 0 }, (_, i) => {
+    d.replaceChildren(...Array.from({ length: click ? (plain ? 1 : click.beats) : 0 }, (_, i) => {
       const dot = document.createElement("i");
-      if (i === 0) dot.className = "accent";
+      if (i === 0 && !plain) dot.className = "accent";
       return dot;
     }));
     d.classList.toggle("countin", !!(click && click.countIn));
   }
-  if (click) [...d.children].forEach((dot, i) => dot.classList.toggle("on", i === click.beat));
+  if (!click) return;
+  if (plain) {
+    if (click !== blinkClick) { blinkClick = click; blinkAt = performance.now(); }
+    d.firstChild.classList.toggle("on", performance.now() - blinkAt < 120);
+  } else [...d.children].forEach((dot, i) => dot.classList.toggle("on", i === click.beat));
 }
 
 // name of the section a part belongs to (the last named part at or before it)
@@ -235,9 +240,10 @@ function frame() {
     const c = player.current();
     if (c) {
       const s = song();
-      const where = c.countIn ? "Count-in" : [sectionName(s, c.part), `bar ${c.bar}`].filter(Boolean).join(" · ");
-      $("info").textContent = `${where} · ${Math.round(c.bpm)} bpm`;
-      drawDots(c);
+      const plain = noAccent(s);
+      const where = c.countIn ? "Count-in" : plain ? "" : [sectionName(s, c.part), `bar ${c.bar}`].filter(Boolean).join(" · ");
+      $("info").textContent = [where, `${Math.round(c.bpm)} bpm`].filter(Boolean).join(" · ");
+      drawDots(c, plain);
     }
     if (c && mapOpen && !c.countIn && sectionOf[c.bar] !== shownSection) {
       shownSection = sectionOf[c.bar];
@@ -624,7 +630,7 @@ function renderEditor() {
   const steady = isSteady(draft);
   for (const b of $("edType").children) b.classList.toggle("on", (b.dataset.type === "steady") === steady);
   $("edSteady").hidden = !steady; $("edMap").hidden = steady;
-  if (steady) { $("edBpm").value = draft.bpm; $("edBeats").value = draft.beats; return; }
+  if (steady) { $("edBpm").value = draft.bpm; $("edBeats").value = draft.beats; $("edNoAccent").checked = draft.accent === false; return; }
   $("edCountIn").value = draft.countIn ?? "";
   $("edParts").replaceChildren(...draft.parts.map(partCard));
   showBarNumbers();
@@ -678,6 +684,7 @@ function showBarNumbers() {
 $("edName").oninput = (e) => { draft.name = e.target.value; };
 $("edBpm").oninput = (e) => { draft.bpm = Number(e.target.value); };
 $("edBeats").oninput = (e) => { draft.beats = Number(e.target.value); };
+$("edNoAccent").onchange = (e) => { if (e.target.checked) draft.accent = false; else delete draft.accent; };
 $("edCountIn").oninput = (e) => { const v = e.target.value.trim(); if (v) draft.countIn = v; else delete draft.countIn; };
 // Steady ⇄ Tempo map. A steady song becomes one part of 8 bars; a map becomes its first bpm and bar.
 for (const b of $("edType").children) {
@@ -722,7 +729,7 @@ $("edSave").onclick = () => {
   // the keys in the usual order, so the saved file stays easy to read
   const d = draft, name = d.name.trim();
   const part = (p) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars });
-  const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats }
+  const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats, ...(d.accent === false ? { accent: false } : {}) }
     : { name, ...(d.countIn !== undefined ? { countIn: d.countIn } : {}), parts: d.parts.map(part) };
   try { checkSetlist({ songs: [s] }); } catch (e) { $("edError").textContent = e.message.replace(/^Song 1 \([^)]*\)(: |, )/, ""); return; }
   songs()[current] = s; saveAll(); $("editor").close(); render();

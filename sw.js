@@ -2,7 +2,7 @@
 // Change VERSION on every release: phones pick up the new files the next time they open the app online.
 // The preview copy in next/ is on the same site, so it keeps its own saved files apart.
 const FAMILY = self.location.pathname.includes("/next/") ? "stage-click-next-" : "stage-click-v";
-const VERSION = FAMILY + "18";
+const VERSION = FAMILY + "19";
 const FILES = [
   "./", "index.html", "app.js", "song.js", "player.js", "style.css",
   "band.js", "relay.js", "qr.js", "lib/qrcode.js", "lib/jsQR.js",

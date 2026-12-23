@@ -92,6 +92,27 @@ try {
   check(!(await js(`document.getElementById("editor").open`)) && s2.parts[0].bpm === 110 && s2.parts.length === 6, "Save keeps the new bpm and the new part", JSON.stringify(s2.parts[5]));
   check(JSON.stringify(Object.keys(s2)) === '["name","countIn","parts"]', "keys stay in the usual order");
 
+  // ---- 6a. a steady song with no accent: every click the same, one blinking dot
+  await tapSong(0);
+  await click("edit");
+  await js(`{ const c = document.getElementById("edNoAccent"); c.checked = true; c.dispatchEvent(new Event("change")); } true`);
+  await click("edSave");
+  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":120,"beats":4,"accent":false}', "No accent saves accent: false", JSON.stringify((await saved())[0]));
+  check((await text("info")) === "120 bpm · no accent", "the line says no accent", await text("info"));
+  await click("play");
+  const looks = [];
+  for (let i = 0; i < 30; i++) { looks.push(await js(`[...document.querySelectorAll("#dots i")].map((d) => d.className).join(",") + "|" + document.getElementById("info").textContent`)); await sleep(70); }
+  await click("play");
+  const dots = looks.map((l) => l.split("|")[0]);
+  check(dots.every((d) => !d.includes(",") && !d.includes("accent")), "one dot, never an accent", [...new Set(dots)].join(" / "));
+  check(dots.some((d) => d.includes("on")) && dots.some((d) => !d.includes("on")), "the dot blinks", [...new Set(dots)].join(" / "));
+  check(looks.some((l) => l.endsWith("|120 bpm")) && !looks.some((l) => l.includes("bar")), "no bar number while it plays", [...new Set(looks.map((l) => l.split("|")[1]))].join(" / "));
+  await click("edit");
+  check(await js(`document.getElementById("edNoAccent").checked`), "the editor shows No accent on");
+  await js(`{ const c = document.getElementById("edNoAccent"); c.checked = false; c.dispatchEvent(new Event("change")); } true`);
+  await click("edSave");
+  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":120,"beats":4}', "turning it off removes accent", JSON.stringify((await saved())[0]));
+
   // ---- 6. a steady song becomes a tempo map
   await tapSong(0);
   await click("edit");

@@ -22,6 +22,8 @@ export function parseBars(text) {
 }
 
 export const isSteady = (song) => !song.parts;
+// A steady song can have no accent: every click sounds the same, count-in too.
+export const noAccent = (song) => isSteady(song) && song.accent === false;
 
 function checkBpm(bpm, where) {
   if (typeof bpm !== "number" || !(bpm >= 20 && bpm <= 600)) throw new Error(`${where}: bpm must be a number from 20 to 600`);
@@ -36,6 +38,7 @@ export function checkSetlist(data) {
     if (isSteady(song)) {
       checkBpm(song.bpm, where);
       if (!Number.isInteger(song.beats) || song.beats < 1 || song.beats > 32) throw new Error(`${where}: "beats" must be a whole number from 1 to 32`);
+      if (song.accent !== undefined && song.accent !== false) throw new Error(`${where}: "accent" can only be false`);
       return;
     }
     if (!Array.isArray(song.parts) || !song.parts.length) throw new Error(`${where}: "parts" must be a list`);
@@ -79,6 +82,7 @@ export function bars(song) {
 // Starting at a later bar always gives 1 count-in bar at that bar's tempo.
 export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {}) {
   const steady = isSteady(song);
+  const plain = noAccent(song);
   const all = steady ? null : bars(song);
   if (!steady) from = Math.min(Math.max(1, from), all.length);
   const first = steady ? { beats: song.beats, bpms: [song.bpm] } : all[from - 1];
@@ -91,7 +95,7 @@ export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {})
   let t = 0;
   for (const bar of countIn) {
     for (let beat = 0; beat < bar.beats; beat++) {
-      yield { t, accent: beat === 0, countIn: true, part: -1, bar: 0, beat, beats: bar.beats, bpm: firstBpm };
+      yield { t, accent: !plain && beat === 0, countIn: true, part: -1, bar: 0, beat, beats: bar.beats, bpm: firstBpm };
       t += 60 / firstBpm;
     }
     t += (bar.rest * 60) / firstBpm;
@@ -100,7 +104,7 @@ export function* clicks(song, { from = 1, loopTo = null, countInBars = 1 } = {})
   if (steady) {
     for (let bar = 1; ; bar++) {
       for (let beat = 0; beat < song.beats; beat++) {
-        yield { t, accent: beat === 0, countIn: false, part: 0, bar, beat, beats: song.beats, bpm: song.bpm };
+        yield { t, accent: !plain && beat === 0, countIn: false, part: 0, bar, beat, beats: song.beats, bpm: song.bpm };
         t += 60 / song.bpm;
       }
     }
