@@ -34,7 +34,7 @@ try {
   const barLabel = (n) => js(`{ const b = document.querySelector('#bars .grid button[data-bar="${n}"]'); b.querySelector("b").textContent + "|" + b.querySelector("small").textContent + "|" + b.querySelector("small").className }`);
   const tapSection = (name) => js(`[...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === ${JSON.stringify(name)}).click(); true`);
   const playing = () => js(`document.body.classList.contains("playing")`);
-  const saved = () => js(`JSON.parse(localStorage.getItem("sc.setlist")).songs`);
+  const saved = () => js(`JSON.parse(localStorage.getItem("sc.lists"))[JSON.parse(localStorage.getItem("sc.list"))].songs`);
 
   const songBtn = () => click("songBtn");
   const back = () => click("songBack");
@@ -272,7 +272,7 @@ try {
   await click("ciDone");
   check((await saved())[0].countIn === 2, "a steady song keeps its own count-in");
 
-  // ---- 6. the Song sheet: name, steady → tempo map, move, delete
+  // ---- 6. the Song sheet: name, steady → tempo map, delete
   const songSheet = () => js(`document.querySelectorAll("#bars .songrow button")[1].click(); true`);
   await songSheet();
   await js(`{ const i = document.getElementById("songName"); i.value = "  "; i.dispatchEvent(new Event("change")); } true`);
@@ -280,9 +280,7 @@ try {
   await js(`document.querySelector('#songType [data-type="map"]').click(); true`);
   const s0 = (await saved())[0];
   check(JSON.stringify(s0) === '{"name":"Steady song","countIn":2,"parts":[{"name":"Part 1","bpm":132,"bars":"4x8"}]}', "Steady → Tempo map gives one part of 8 bars", JSON.stringify(s0));
-  await click("songDown");
-  check((await saved())[1].name === "Steady song" && (await text("pos")) === "2 / 3", "Move down moves the song", await text("pos"));
-  await click("songUp");
+  check(!(await js(`document.getElementById("songUp")`)), "no Move up / down in the Song sheet: the list's Edit moves songs");
   await click("songDone");
   await undo();
   check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":132,"beats":4,"countIn":2}', "↶ makes it steady again", JSON.stringify((await saved())[0]));
@@ -292,8 +290,8 @@ try {
   await js(`window.confirm = () => true; document.getElementById("songDelete").click(); true`);
   check((await saved()).length === 3 && !(await js(`document.body.classList.contains("songview")`)), "Delete song goes back to the list");
 
-  // ---- 7. files only: no link any more
-  check((await js(`!document.getElementById("link") && !document.getElementById("update")`)) && (await text("open")) === "Open file" && (await text("save")) === "Save file", "Open file and Save file, no link");
+  // ---- 7. files only: no link any more. Open file is in the Lists sheet.
+  check((await js(`!document.getElementById("link") && !document.getElementById("update") && document.getElementById("open").closest("dialog").id`)) === "listsSheet", "Open file is in the Lists sheet, no link");
   check((await js(`document.getElementById("vol").closest("dialog")?.id`)) === "settings", "the volume is in Settings");
   check(!(await js(`document.getElementById("countIn")`)), "Settings has no count-in: each song has its own");
 
@@ -302,7 +300,7 @@ try {
   const sec = (n, bpm, bars) => ({ name: "S" + n, bpm, bars });
   const long = { name: "Long map", parts: [1, 2, 3, 4, 5, 6, 7].map((n) => sec(n, 120, "4x8")).concat([sec(8, 600, "4x2"), sec(9, 600, "4x8"), sec(10, 600, "4x8"), sec(11, 600, "4x8"), sec(12, 600, "4x8"), sec(13, 600, "4x8")]) };
   const many = { songs: [long, ...Array.from({ length: 29 }, (_, i) => ({ name: `Song ${i + 2}`, bpm: 100 + i, beats: 4 }))] };
-  await js(`localStorage.setItem("sc.setlist", ${JSON.stringify(JSON.stringify(many))}); localStorage.setItem("sc.current", "0"); true`);
+  await js(`localStorage.setItem("sc.lists", ${JSON.stringify(JSON.stringify([{ title: "Long", ...many }]))}); localStorage.setItem("sc.list", "0"); localStorage.setItem("sc.current", "0"); true`);
   await T.go(URL_);
   const top = (sel) => js(`Math.round(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top)`);
   const playTop = await top("#play");

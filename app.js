@@ -1,4 +1,4 @@
-import { bars, checkSetlist, clicks, formatBars, formatSetlist, isSteady, lineLengths, noAccent, parseBars, sections, TAG_COLORS, tagOf } from "./song.js";
+import { bars, clicks, formatBackup, formatBars, formatSetlist, isSteady, lineLengths, noAccent, parseBars, readSetlistFile, sections, TAG_COLORS, tagOf } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -36,13 +36,22 @@ const store = {
     try { localStorage.setItem("sc." + key, JSON.stringify(value)); } catch {}
   },
 };
-let setlist = store.get("setlist", null);
+// Several set lists, each {title, songs}. The picked one plays on Stage and shows in Practice.
+// Before there were lists, the phone kept one set list ("setlist"): it becomes the first list.
+let lists = store.get("lists", null);
+if (!lists) {
+  const old = store.get("setlist", null);
+  lists = old ? [{ ...old, title: old.title || "Set list" }] : [];
+  if (old) store.set("lists", lists);
+}
+let listAt = Math.min(store.get("list", 0), Math.max(0, lists.length - 1));
 let settings = { mode: "stage", jumpCountIns: false, volume: 80, bandCode: "", bandRole: "", ...store.get("settings", {}) };
 let current = store.get("current", 0);
-const songs = () => (setlist ? setlist.songs : []);
+const setlist = () => lists[listAt] || null;
+const songs = () => (setlist() ? setlist().songs : []);
 const following = () => band.role === "follower";
 const song = () => (following() ? leaderSong : songs()[current]);
-const saveAll = () => { store.set("setlist", setlist); store.set("settings", settings); store.set("current", current); };
+const saveAll = () => { store.set("lists", lists); store.set("list", listAt); store.set("settings", settings); store.set("current", current); };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 // For Settings: the version this screen was loaded from. Asked once at start,
@@ -99,19 +108,24 @@ function render() {
   const has = songs().length > 0;
   if (current >= songs().length) current = Math.max(0, songs().length - 1);
   if (view && (!has || onStage())) closeSong();
+  if (listEdit && (!has || onStage() || view)) listEdit = null;
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
   document.body.classList.toggle("songview", !!view);
   document.body.classList.toggle("editing", view === "edit");
+  document.body.classList.toggle("listedit", !!listEdit);
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
-  $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = has;
+  $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = lists.length > 0;
+  $("listbar").hidden = !lists.length; $("noSongs").hidden = has || !lists.length;
+  if (lists.length) $("listName").textContent = setlist().title;
+  $("listBtn").disabled = player.playing;
+  $("listEditBtn").disabled = player.playing || !has;
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
   $("prev").disabled = player.playing || current === 0;
   $("next").disabled = player.playing || current >= songs().length - 1;
   $("add").disabled = player.playing;
-  $("open").disabled = player.playing;
   if (!has) return;
 
   const s = song();
@@ -126,15 +140,19 @@ function render() {
   $("next1").textContent = upNext("Next", current + 1) || "Last song";
   $("next2").textContent = upNext("Then", current + 2);
 
-  $("list").replaceChildren(...songs().map((x, i) => {
-    const li = document.createElement("li");
-    li.className = i === current ? "on" : "";
-    li.innerHTML = `<span class="n">${i + 1}</span><span class="name"></span><span class="meta"></span>`;
-    li.querySelector(".name").textContent = x.name;
-    li.querySelector(".meta").textContent = isSteady(x) ? `${x.bpm} · ${x.beats}` : "map";
-    li.onclick = () => { if (!player.playing) { current = i; saveAll(); render(); } };
-    return li;
-  }));
+  if (listEdit) renderListEdit();
+  else {
+    listKey = "";
+    $("list").replaceChildren(...songs().map((x, i) => {
+      const li = document.createElement("li");
+      li.className = i === current ? "on" : "";
+      li.innerHTML = `<span class="n">${i + 1}</span><span class="name"></span><span class="meta"></span>`;
+      li.querySelector(".name").textContent = x.name;
+      li.querySelector(".meta").textContent = isSteady(x) ? `${x.bpm} · ${x.beats}` : "map";
+      li.onclick = () => { if (!player.playing) { current = i; saveAll(); render(); } };
+      return li;
+    }));
+  }
 
   if (view) renderSong(s);
   autoScroll();
@@ -559,7 +577,7 @@ document.addEventListener("pointermove", (e) => {
   dragTo(e.clientX, e.clientY);
 });
 // while dragging, the finger moves the bar, not the list
-document.addEventListener("touchmove", (e) => { if (drag && drag.on) e.preventDefault(); }, { passive: false });
+document.addEventListener("touchmove", (e) => { if ((drag && drag.on) || songDrag) e.preventDefault(); }, { passive: false });
 document.addEventListener("pointerup", () => {
   const d = endDrag();
   if (!d || !d.on) return;
@@ -762,25 +780,34 @@ const setMode = (mode) => { settings.mode = mode; saveAll(); if (mode === "stage
 for (const b of document.querySelectorAll(".modes button")) onDown(b, () => setMode(b.dataset.mode));
 onHold($("toPractice"), () => setMode("practice"));
 
-// ---- set list file
-function useSetlist(data, from) {
-  checkSetlist(data);
-  if (setlist && songs().length && !confirm(`Replace your set list (${songs().length} songs) with ${from} (${data.songs.length} songs)?`)) return;
-  setlist = data; current = 0; saveAll(); render();
-  toast(`Loaded ${data.songs.length} songs`);
+// ---- set list files
+// Open file adds the file's lists (one list, or a backup of many). A list with the same name is replaced, after asking.
+function addLists(data, from, fallbackTitle) {
+  const incoming = readSetlistFile(data, fallbackTitle);
+  let last = -1;
+  for (const l of incoming) {
+    const at = lists.findIndex((x) => x.title === l.title);
+    if (at < 0) { lists.push(l); last = lists.length - 1; continue; }
+    if (!confirm(`Replace your list "${l.title}" (${countText(lists[at])}) with the one in ${from} (${countText(l)})?`)) continue;
+    lists[at] = l; last = at;
+  }
+  if (last < 0) return;
+  listAt = last; current = 0; saveAll(); render();
+  toast(incoming.length === 1 ? `Opened "${incoming[0].title}": ${countText(incoming[0])}` : `Opened ${incoming.length} lists`);
 }
+const countText = (l) => `${l.songs.length} song${l.songs.length === 1 ? "" : "s"}`;
 const pickFile = () => $("file").click();
 $("file").onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = "";
   if (!f) return;
-  try { useSetlist(JSON.parse(await f.text()), `"${f.name}"`); } catch (err) { toast("This file can't be used.\n" + err.message, 8000); }
+  try { addLists(JSON.parse(await f.text()), `"${f.name}"`, f.name.replace(/\.json$/i, "")); } catch (err) { toast("This file can't be used.\n" + err.message, 8000); }
 };
 async function loadExample() {
-  try { useSetlist(await (await fetch("example-setlist.json")).json(), "the example"); } catch (err) { toast(err.message); }
+  try { addLists(await (await fetch("example-setlist.json")).json(), "the example", "Example"); } catch (err) { toast(err.message); }
 }
-async function saveFile() {
-  if (!setlist) return toast("No set list to save");
-  const file = new File([formatSetlist(setlist)], "setlist.json", { type: "application/json" });
+// Opens the share sheet: Save to Files, AirDrop, LINE, … (a download where there is no share sheet)
+async function shareFile(text, name) {
+  const file = new File([text], name, { type: "application/json" });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file] }); } catch {}
     return;
@@ -789,10 +816,196 @@ async function saveFile() {
   a.href = URL.createObjectURL(file); a.download = file.name; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-$("open").onclick = pickFile;
-$("save").onclick = saveFile;
+const fileName = (title) => (title.replace(/[\\/:*?"<>|]/g, "-").trim() || "setlist") + ".json";
 $("emptyLoad").onclick = pickFile;
 $("emptyExample").onclick = loadExample;
+
+// ---- lists: the Lists sheet, a list's ⋯ menu, and the list's Edit
+// A tap outside a sheet (on its backdrop) closes it.
+for (const id of ["listsSheet", "listMenu", "copySheet"]) {
+  const d = $(id);
+  d.addEventListener("click", (e) => {
+    const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+  });
+}
+function openDialog(id) {
+  $(id).showModal();
+  document.activeElement.blur();   // open with nothing selected
+}
+const copyOf = (x) => JSON.parse(JSON.stringify(x));
+function askName(question, name) {
+  const v = prompt(question, name);
+  return v === null ? null : v.trim() || name;
+}
+
+function renderLists() {
+  $("lists").replaceChildren(...lists.map((l, i) => h("li", { class: i === listAt ? "on" : "", onclick: () => pickList(i) },
+    h("span", { class: "name" }, l.title),
+    h("span", { class: "meta" }, countText(l)),
+    h("button", { class: "more", "aria-label": "More", onclick: (e) => { e.stopPropagation(); openListMenu(i); } }, "⋯"))));
+}
+function pickList(i) {
+  if (player.playing) return;
+  if (i !== listAt) { listAt = i; current = 0; saveAll(); }
+  $("listsSheet").close(); render();
+}
+$("listBtn").onclick = () => { if (!player.playing) { renderLists(); openDialog("listsSheet"); } };
+$("newList").onclick = () => {
+  const title = askName("Name of the new list", "New list");
+  if (title === null) return;
+  lists.push({ title, songs: [] });
+  pickList(lists.length - 1);
+};
+$("open").onclick = () => { $("listsSheet").close(); pickFile(); };
+$("backup").onclick = () => {
+  if (!lists.length) return toast("No lists to back up");
+  shareFile(formatBackup(lists), `stage-click-backup-${new Date().toISOString().slice(0, 10)}.json`);
+};
+
+let menuAt = 0;   // the list the ⋯ menu is for
+function openListMenu(i) {
+  menuAt = i;
+  $("menuTitle").textContent = lists[i].title;
+  openDialog("listMenu");
+}
+$("shareList").onclick = () => { const l = lists[menuAt]; shareFile(formatSetlist(l), fileName(l.title)); };
+$("renameList").onclick = () => {
+  const title = askName("Name of the list", lists[menuAt].title);
+  if (title === null) return;
+  lists[menuAt].title = title; saveAll();
+  $("menuTitle").textContent = title; renderLists(); render();
+};
+$("copyList").onclick = () => {
+  const l = copyOf(lists[menuAt]);
+  l.title += " copy";
+  lists.push(l); saveAll();
+  $("listMenu").close(); renderLists();
+  toast(`Made "${l.title}"`);
+};
+$("deleteList").onclick = () => {
+  const l = lists[menuAt];
+  if (!confirm(`Delete the list "${l.title}" (${countText(l)})?`)) return;
+  lists.splice(menuAt, 1);
+  if (listAt > menuAt) listAt--;
+  else if (listAt === menuAt) { listAt = Math.max(0, Math.min(listAt, lists.length - 1)); current = 0; }
+  saveAll();
+  $("listMenu").close(); renderLists(); render();
+  if (!lists.length) $("listsSheet").close();
+};
+
+// The list's Edit. listEdit holds the ticked songs. The rows are made again only when the order or
+// the ticks change, so a name being typed stays in place.
+let listEdit = null, listKey = "";
+const songIds = new WeakMap();
+let lastSongId = 0;
+const idOf = (s) => songIds.get(s) ?? (songIds.set(s, ++lastSongId), lastSongId);
+function renderListEdit() {
+  const ticked = songs().filter((s) => listEdit.has(s));
+  for (const s of listEdit) if (!ticked.includes(s)) listEdit.delete(s);
+  $("listEditTitle").textContent = `Edit: ${setlist().title}`;
+  $("copySongs").textContent = `⧉ Copy to…${ticked.length ? ` (${ticked.length})` : ""}`;
+  $("delSongs").textContent = `🗑 Delete${ticked.length ? ` (${ticked.length})` : ""}`;
+  $("copySongs").disabled = $("delSongs").disabled = !ticked.length;
+  const key = listAt + ":" + songs().map((s) => idOf(s) + (listEdit.has(s) ? "x" : "")).join(" ");
+  if (key === listKey) return;
+  listKey = key;
+  $("list").replaceChildren(...songs().map((x) => h("li", { class: "edit" + (listEdit.has(x) ? " ticked" : "") },
+    h("button", { class: "tick", "aria-label": "Tick", onclick: () => { listEdit.has(x) ? listEdit.delete(x) : listEdit.add(x); render(); } }),
+    h("input", {
+      value: x.name, autocomplete: "off", enterkeyhint: "done",
+      onkeydown: (e) => { if (e.key === "Enter") e.target.blur(); },
+      onchange: (e) => {
+        const name = e.target.value.trim();
+        if (name) x.name = name; else toast("A song needs a name");
+        e.target.value = x.name;
+        saveAll(); render();
+      },
+    }),
+    h("span", { class: "grip", "aria-label": "Drag to move" }, "☰"))));
+}
+$("listEditBtn").onclick = () => { if (!player.playing && songs().length) { listEdit = new Set(); $("scroller").scrollTop = 0; render(); } };
+$("listDone").onclick = () => { document.activeElement.blur(); listEdit = null; render(); };
+// After songs move or go, the song that was current stays current (or the one in its place).
+function keepCurrent(cur) {
+  const at = songs().indexOf(cur);
+  current = at >= 0 ? at : Math.max(0, Math.min(current, songs().length - 1));
+}
+$("delSongs").onclick = () => {
+  const n = listEdit.size;
+  if (!n || !confirm(`Delete ${n === 1 ? `"${[...listEdit][0].name}"` : `${n} songs`}?`)) return;
+  // the current song, or when it goes, the next one that stays (or the one before)
+  const old = songs(), stays = (s) => !listEdit.has(s);
+  const cur = old.slice(current).find(stays) ?? old.slice(0, current).reverse().find(stays);
+  setlist().songs = old.filter(stays);
+  listEdit.clear(); keepCurrent(cur); saveAll(); render();
+};
+$("copySongs").onclick = () => {
+  const n = listEdit.size;
+  if (!n) return;
+  $("copyTitle").textContent = `Copy ${n === 1 ? "1 song" : `${n} songs`} to`;
+  const to = (l) => {
+    l.songs.push(...songs().filter((s) => listEdit.has(s)).map(copyOf));
+    listEdit.clear(); saveAll();
+    $("copySheet").close(); render();
+    toast(`Copied ${n === 1 ? "1 song" : `${n} songs`} to "${l.title}"`);
+  };
+  $("copyTargets").replaceChildren(
+    ...lists.filter((l) => l !== setlist()).map((l) => h("li", { onclick: () => to(l) }, h("span", { class: "name" }, l.title), h("span", { class: "meta" }, countText(l)))),
+    h("li", { onclick: () => {
+      const title = askName("Name of the new list", "New list");
+      if (title === null) return;
+      const l = { title, songs: [] };
+      lists.push(l); to(l);
+    } }, h("span", { class: "name" }, "+ New list")));
+  openDialog("copySheet");
+};
+
+// Drag ☰ to move a song. The row follows the finger; an orange line shows where it lands.
+let songDrag = null;
+$("list").addEventListener("pointerdown", (e) => {
+  const grip = listEdit && e.isPrimary && e.target.closest(".grip");
+  if (!grip) return;
+  e.preventDefault();
+  document.activeElement.blur();
+  const li = grip.closest("li");
+  songDrag = { li, from: [...$("list").children].indexOf(li), y0: e.clientY, y: e.clientY, top0: $("scroller").scrollTop, to: null };
+  li.classList.add("lift");
+  songDrag.scroll = setInterval(() => {
+    const sc = $("scroller"), r = sc.getBoundingClientRect();
+    const by = songDrag.y < r.top + 50 ? -10 : songDrag.y > r.bottom - 50 ? 10 : 0;
+    if (by) { sc.scrollTop += by; songDragTo(songDrag.y); }
+  }, 30);
+});
+function songDragTo(y) {
+  const d = songDrag;
+  d.y = y;
+  d.li.style.transform = `translateY(${y - d.y0 + $("scroller").scrollTop - d.top0}px)`;
+  const rows = [...$("list").children];
+  for (const r of rows) r.classList.remove("dropabove", "dropbelow");
+  let at = 0;   // before the first row whose middle is below the finger
+  while (at < rows.length && (rows[at] === d.li || (() => { const r = rows[at].getBoundingClientRect(); return y > r.top + r.height / 2; })())) at++;
+  // the row is dragged, so its own place does not count; skip a row it is over
+  d.to = at;
+  if (at === d.from || at === d.from + 1) return;
+  if (at < rows.length) rows[at].classList.add("dropabove"); else rows[rows.length - 1].classList.add("dropbelow");
+}
+function endSongDrag(drop) {
+  const d = songDrag;
+  if (!d) return;
+  songDrag = null;
+  clearInterval(d.scroll);
+  d.li.classList.remove("lift"); d.li.style.transform = "";
+  for (const r of $("list").children) r.classList.remove("dropabove", "dropbelow");
+  if (!drop || d.to === null || d.to === d.from || d.to === d.from + 1) return;
+  const cur = songs()[current], list = songs();
+  const [s] = list.splice(d.from, 1);
+  list.splice(d.to > d.from ? d.to - 1 : d.to, 0, s);
+  keepCurrent(cur); saveAll(); render();
+}
+document.addEventListener("pointermove", (e) => { if (songDrag && e.isPrimary) songDragTo(e.clientY); });
+document.addEventListener("pointerup", () => endSongDrag(true));
+document.addEventListener("pointercancel", () => endSongDrag(false));
 
 // ---- settings
 async function openSettings() {
@@ -1075,13 +1288,11 @@ $("ciBars").onchange = (e) => {
 $("jumpCountIns").onchange = (e) => { settings.jumpCountIns = e.target.checked; saveAll(); render(); };
 $("ciDone").onclick = () => $("ciSheet").close();
 
-// Song: name, steady or tempo map, its place in the list, delete
+// Song: name, steady or tempo map, delete
 function renderSongSheet() {
   const s = song();
   $("songName").value = s.name;
   for (const b of $("songType").children) b.classList.toggle("on", (b.dataset.type === "steady") === isSteady(s));
-  $("songUp").disabled = current === 0;
-  $("songDown").disabled = current >= songs().length - 1;
 }
 $("songName").onchange = (e) => {
   const name = e.target.value.trim();
@@ -1101,15 +1312,6 @@ for (const b of $("songType").children) {
     renderSongSheet(); render();
   };
 }
-function move(by) {
-  const to = current + by;
-  if (to < 0 || to >= songs().length) return;
-  const list = songs();
-  [list[current], list[to]] = [list[to], list[current]];
-  current = to; saveAll(); renderSongSheet(); render();
-}
-$("songUp").onclick = () => move(-1);
-$("songDown").onclick = () => move(1);
 $("songDelete").onclick = () => {
   if (!confirm(`Delete "${song().name}"?`)) return;
   songs().splice(current, 1);
@@ -1120,7 +1322,7 @@ $("songDone").onclick = () => $("songSheet").close();
 
 // + Add song: a steady song after the current one, opened in Edit with its Song sheet
 $("add").onclick = () => {
-  if (!setlist) setlist = { songs: [] };
+  if (!lists.length) { lists.push({ title: "Set list", songs: [] }); listAt = 0; }
   songs().splice(current + 1, 0, { name: "New song", bpm: 120, beats: 4 });
   if (songs().length > 1) current++;
   saveAll();

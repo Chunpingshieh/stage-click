@@ -6,7 +6,12 @@ Open https://chunpingshieh.github.io/stage-click/ in Safari, then Share → Add 
 
 To get a new version of the app: Practice → ⚙. When there is one, Settings says "A new version is ready" and shows an Update app button (needs internet). Settings also shows the version the screen runs and the version saved on the phone.
 
-The app has no songs built in. It keeps one set list on the phone, as a file: Practice → **Open file** picks a set list file (from the Files app, iCloud Drive, …). **Save file** opens the share sheet: "Save to Files" writes the phone's copy back (Files offers to replace the old one), or send it with AirDrop or LINE. Edits made on the phone stay on that phone until you save the file.
+The app has no songs built in. It keeps set lists on the phone, each with its own name. Stage plays the list picked in Practice. Files are in the Lists sheet (Practice → tap the list name):
+
+- **Open file** picks a file (from the Files app, iCloud Drive, …) and adds its lists to the phone. A list with the same name as one on the phone replaces it, after asking.
+- **Back up all lists** saves one file with every list. **⋯ → Share list** sends a file with one list, to share with the band. Both open the share sheet: "Save to Files", AirDrop or LINE.
+
+Edits made on the phone stay on that phone until you back them up or share them.
 
 When you come back from another app and the click is silent, tap the screen (or Start) once more. The iPhone can leave the sound off after an app switch; a second tap makes new audio, and a song that plays goes on.
 
@@ -14,9 +19,11 @@ When you come back from another app and the click is silent, tap the screen (or 
 
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. Start/Stop, Prev/Next and the top bar buttons act the moment the finger lands, not when it lifts. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
 - **Practice**: Start/Stop with one tap, the full song list, Settings (⚙, with the volume), and the Stage/Practice switch. The song and its buttons (◀ Prev · Song · Next ▶) stay at the top; only the list below scrolls, and it scrolls by itself to the current song. **+ Add song** adds a steady song and opens it in Edit.
+  - **The list name** (above the songs) opens the Lists sheet: tap a list to play it, **+ New list**, and the files. **⋯** on a list: Share list, Rename, Copy list (with copies of its songs), Delete list. Tap outside a sheet to close it.
+  - **✎ Edit** (next to the list name): tap a song's name to rename it, drag ☰ to move a song, tick songs to **⧉ Copy to…** another list (or a new one) or **🗑 Delete** them. A copied song is its own song: a change to it leaves the other list as it was. To move songs to another list, copy them, then delete them here.
 - **Song view** (Practice → Song): one song, in two modes. ‹ Songs goes back to the list.
   - **▶ Play**: the bars of the song by section. Tap a bar or a section name to pick where Start plays from; nothing plays until Start. Turn on Loop, then tap the first and the last bar (or a section name) to play those bars again and again until Stop. A later start gets 1 count-in bar at that bar's tempo; a loop repeats with no count-in. Only the bars scroll: the view opens at the picked section, and while a song plays it scrolls to each new section. The pick shows under the song name, and goes back to the start of the song when you pick another song. On stage a song always plays whole. Each bar shows its beats big and its bar number small (and "r2" in the corner for 2 beats of rest after it). A section starts a new line every 4 bars, so the lines show the phrases. A steady song has no bars to pick.
-  - **✎ Edit**: every change saves at once. **↶** takes back the last change, again and again (up to 50); the steps are gone when you leave the song view. On top of the bars: **Count-in** (None, 1 bar, 2 bars, or bars typed, like "3 3"; with the switch "Count-ins at tempo jumps (beta)" for this phone) and **Song** (name, steady or tempo map, move up or down, delete). A steady song shows its bpm, beats per bar and No accent there too. A song with a tempo map has 3 tools:
+  - **✎ Edit**: every change saves at once. **↶** takes back the last change, again and again (up to 50); the steps are gone when you leave the song view. On top of the bars: **Count-in** (None, 1 bar, 2 bars, or bars typed, like "3 3"; with the switch "Count-ins at tempo jumps (beta)" for this phone) and **Song** (name, steady or tempo map, delete). A steady song shows its bpm, beats per bar and No accent there too. A song with a tempo map has 3 tools:
     - **⏎ Lines**: tap a bar to start a new line there, tap it again to join the lines back.
     - **🏷 Tags**: type a tag (any short text, emoji too, like "🥁 fill") and pick one of 6 colors, then tap bars to put it on; tap again to take it off. The tag fills the bottom of the bar with its color, in place of the bar number. The song's tags show as chips: tap one to use it again.
     - **✏️ Bars**: tap a bar, then use the row on top: beats − +, rest after it − +, ⧉ copy (the same bar after it) and 🗑 delete. Each part has its own head: tap the name to rename it (no name joins it to the section before), tap the bpm for bpm, "Speed change to", "Count-in over the part before" (beta) and Delete part. Hold a bar for a moment, then drag it to move it, also into another part; its tag moves with it. Hold ☰ and drag to move a whole part. **+ Add part** adds a part at the end.
@@ -48,7 +55,7 @@ How it works: the phones talk straight to each other (WebRTC). To open that link
 
 ## Set list file
 
-A JSON file. `bpm` always means clicks per minute.
+A JSON file with one list. `title` is the list's name (without it, the file's name). `bpm` always means clicks per minute.
 
 ```json
 {"title": "Example", "songs": [
@@ -61,6 +68,8 @@ A JSON file. `bpm` always means clicks per minute.
   ]}
 ]}
 ```
+
+A backup holds every list: `{"lists": [{"title": "Gig", "songs": [...]}, {"title": "Practice", "songs": [...]}]}`.
 
 - `countIn`: optional, for any song. `0`, `1` or `2` (a number): that many count-in bars, as long as the first bar. Or bars written like `bars` (a text, like `"3 3"`, songs with a tempo map). Without it: 1 bar. The count-in plays at the first bar's bpm.
 - **Steady song**: `bpm` and `beats` (clicks per bar). It clicks until you press Stop.
@@ -86,4 +95,4 @@ A JSON file. `bpm` always means clicks per minute.
 | `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
 | `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
-| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) practice (`node test/practicetest.mjs`, the song view) and sound (`node test/soundtest.mjs`, the sound comes back after the iPhone breaks it). Not part of the app. |
+| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) practice (`node test/practicetest.mjs`, the song view), lists (`node test/liststest.mjs`, the list's Edit, the Lists sheet and files) and sound (`node test/soundtest.mjs`, the sound comes back after the iPhone breaks it). Not part of the app. |
