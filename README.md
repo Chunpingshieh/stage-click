@@ -8,6 +8,8 @@ To get a new version of the app: Practice → ⚙. When there is one, Settings s
 
 The app has no songs built in. It keeps one set list on the phone, as a file: Practice → **Open file** picks a set list file (from the Files app, iCloud Drive, …). **Save file** opens the share sheet: "Save to Files" writes the phone's copy back (Files offers to replace the old one), or send it with AirDrop or LINE. Edits made on the phone stay on that phone until you save the file.
 
+When you come back from another app and the click is silent, tap the screen (or Start) once more. The iPhone can leave the sound off after an app switch; a second tap makes new audio, and a song that plays goes on.
+
 ## Modes
 
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
@@ -74,4 +76,4 @@ A JSON file. `bpm` always means clicks per minute.
 | `qr.js`, `lib/` | Shows and scans QR codes (libraries: qrcode-generator, jsQR, both MIT). |
 | `sw.js` | Saves the app on the phone for offline use. Raise the number in `VERSION` on every release. |
 | `sounds/` | The accent and normal click. |
-| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) and practice (`node test/practicetest.mjs`, map page and editor). Not part of the app. |
+| `test/` | Tests on this PC with headless Chrome: band (`node test/bandtest.mjs`, two tabs link and play) practice (`node test/practicetest.mjs`, map page and editor) and sound (`node test/soundtest.mjs`, the sound comes back after the iPhone breaks it). Not part of the app. |
