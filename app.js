@@ -318,7 +318,15 @@ function onHold(el, action) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
-$("play").onclick = () => (player.playing ? stop() : play());
+// Start/Stop acts the moment the finger lands, not when it lifts (a click waits for the lift).
+// The phone turns the sound on only from a click, so while the sound is off, Start waits for the click.
+const startStop = () => (player.playing ? stop() : play());
+let doneOnDown = false;
+$("play").addEventListener("pointerdown", (e) => {
+  doneOnDown = e.isPrimary && (player.playing || player.running);
+  if (doneOnDown) startStop();
+});
+$("play").onclick = () => { if (doneOnDown) doneOnDown = false; else startStop(); };
 // The line under the top bar opens the Band screen: the link details, and the QR codes with no internet.
 $("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
