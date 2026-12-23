@@ -90,13 +90,22 @@ body.mapview :is(.modes, #bandBtn, #settingsBtn, #now .row, #list, #files, #add)
 #mapTools button.on { border-color: var(--accent); color: var(--accent); }
 /* One row per line of music; the beats are big, the bar number (or the tag) small. */
 #bars .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
-#bars .grid button { min-width: 0; min-height: 52px; padding: 4px 3px 4px; border-radius: 10px; line-height: 1.1; }
-#bars .grid b { display: block; font-size: 24px; font-weight: 600; }
-#bars .grid small { display: block; font-size: 11px; color: var(--dim); }
-#bars .grid small.tag { margin-top: 2px; background: var(--text); color: #111; border-radius: 9px; font-weight: 700; line-height: 17px; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#bars .grid button { min-width: 0; min-height: 54px; padding: 0; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+#bars .grid b { flex: 1; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600; line-height: 1; }
+#bars .grid small { font-size: 11px; line-height: 19px; color: var(--dim); }
+/* A tag fills the bottom of the bar with its color. */
+:is(.tag, #beColors button).white { --tag: #f2f2f2; }
+:is(.tag, #beColors button).red { --tag: #ff5a4a; }
+:is(.tag, #beColors button).yellow { --tag: #ffe14d; }
+:is(.tag, #beColors button).green { --tag: #3ddc84; }
+:is(.tag, #beColors button).blue { --tag: #4da3ff; }
+:is(.tag, #beColors button).purple { --tag: #b57bff; }
+#beColors { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 14px 0 18px; }
+#beColors button { flex: 1; max-width: 42px; min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: var(--tag); }
+#beColors button[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 6px var(--text); }
+#bars .grid small.tag { background: var(--tag); color: #111; font-weight: 700; padding: 0 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #bars .grid button.start { background: var(--accent); border-color: var(--accent); color: #111; }
-#bars .grid button.start small { color: #3a2a00; }
-#bars .grid button.start small.tag { background: #111; color: var(--text); }
+#bars .grid button.start small:not(.tag) { color: #3a2a00; }
 #bars .grid button.in { background: #20406a; border-color: #2f6fb5; }
 #bars .grid button.now { outline: 3px solid #fff; outline-offset: -1px; }
 

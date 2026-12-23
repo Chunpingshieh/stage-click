@@ -91,9 +91,20 @@ try {
   await editBar(7, true, "");
   await editBar(12, false, "🥁 fill");
   check((await rows()) === "2 2 4", "a new line at bar 3 of the section", await rows());
-  check((await barLabel(12)) === "2|🥁 fill|tag", "the tag shows in place of the bar number", await barLabel(12));
+  check((await barLabel(12)) === "2|🥁 fill|tag white", "the tag shows in place of the bar number", await barLabel(12));
   let v = (await saved())[2].parts[1];
   check(v.lines === "2 2 4" && JSON.stringify(v.tags) === '{"8":"🥁 fill"}', "lines and tags are saved on the section", JSON.stringify(v));
+  const pickColor = (n, color) => js(`document.querySelector('#bars .grid button[data-bar="${n}"]').click(); document.querySelector('#beColors [data-color="${color}"]').click(); document.getElementById("beDone").click(); true`);
+  await pickColor(12, "purple");
+  v = (await saved())[2].parts[1];
+  check(JSON.stringify(v.tags) === '{"8":{"text":"🥁 fill","color":"purple"}}', "a colored tag saves its color", JSON.stringify(v.tags));
+  check((await js(`getComputedStyle(document.querySelector('#bars [data-bar="12"] .tag')).backgroundColor`)) === "rgb(181, 123, 255)", "the tag shows in its color");
+  await tapBar(12);
+  check((await js(`document.querySelector('#beColors [aria-pressed="true"]').dataset.color`)) === "purple", "the panel opens with the tag's color");
+  await click("beCancel");
+  await pickColor(12, "white");
+  check(JSON.stringify((await saved())[2].parts[1].tags) === '{"8":"🥁 fill"}', "white goes back to a plain text");
+  await pickColor(12, "red");
   await editBar(9, false, "");
   check((await rows()) === "2 6", "turning off a line start joins two lines", await rows());
   check((await js(`getComputedStyle(document.querySelectorAll("#bars .grid")[2]).gridTemplateColumns.split(" ").length`)) === 6, "a 6-bar line has 6 columns");
@@ -104,13 +115,13 @@ try {
   await editBar(9, true, "");
   v = (await saved())[2].parts[1];
   check(v.lines === undefined, "back to 4 a line: lines is removed", JSON.stringify(v));
-  await editBar(16, false, "vox in");
+  await editBar(16, false, "vox in"); await pickColor(16, "green");
   await click("mapEdit");
   await tapBar(5);
   check((await text("info")) === "From bar 5 · Verse" && !(await js(`document.getElementById("barEd").open`)), "after Done, a tap picks the bar again", await text("info"));
   await click("mapBack");
   await click("edit"); await click("edSave");
-  check((await saved())[2].parts[2].tags?.["4"] === "vox in", "the song editor keeps the tags", JSON.stringify((await saved())[2].parts[2]));
+  check((await saved())[2].parts[2].tags?.["4"]?.color === "green", "the song editor keeps the tags and colors", JSON.stringify((await saved())[2].parts[2]));
   await tapSong(0); await tapSong(2);
 
   // ---- 5. edit a tempo map
