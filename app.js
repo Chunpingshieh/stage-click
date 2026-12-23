@@ -4,6 +4,24 @@ import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
 
 const $ = (id) => document.getElementById(id);
+
+// The button acts the moment the finger lands (a click waits for the lift).
+// The screen may change under the finger, so the tap that comes with the lift is ignored.
+// When ready() is false, the button waits for the lift instead: the phone turns the sound on only from a full tap.
+let skipClick = false;
+document.addEventListener("pointerdown", () => { skipClick = false; }, true);
+document.addEventListener("click", (e) => { if (skipClick) { skipClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+function onDown(el, action, ready = () => true) {
+  el.style.touchAction = "manipulation";   // two quick taps are two taps, not a zoom
+  el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || el.disabled || !ready()) return;
+    e.preventDefault();   // no mouse events after it, so nothing under the finger gets focus
+    skipClick = true;
+    action();
+  });
+  el.addEventListener("click", action);   // a tap that waited for the lift
+}
+
 const player = new Player();
 const band = new Band();
 let leaderSong = null;     // follower: the song the leader shows or plays
@@ -183,7 +201,7 @@ function autoScroll() {
   }
 }
 $("mapBtn").onclick = () => { mapOpen = true; render(); };
-$("mapBack").onclick = () => { mapOpen = false; render(); };
+onDown($("mapBack"), () => { mapOpen = false; render(); });
 $("loop").onchange = (e) => {
   const p = picked();
   if (e.target.checked) p.loopTo = p.from;      // a loop of the start bar, until you tap the first and the last bar
@@ -318,15 +336,8 @@ function onHold(el, action) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
 }
 
-// Start/Stop acts the moment the finger lands, not when it lifts (a click waits for the lift).
-// The phone turns the sound on only from a click, so while the sound is off, Start waits for the click.
-const startStop = () => (player.playing ? stop() : play());
-let doneOnDown = false;
-$("play").addEventListener("pointerdown", (e) => {
-  doneOnDown = e.isPrimary && (player.playing || player.running);
-  if (doneOnDown) startStop();
-});
-$("play").onclick = () => { if (doneOnDown) doneOnDown = false; else startStop(); };
+// While the sound is off, Start waits for the lift: only a full tap turns the sound on.
+onDown($("play"), () => (player.playing ? stop() : play()), () => player.playing || player.running);
 // The line under the top bar opens the Band screen: the link details, and the QR codes with no internet.
 $("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
@@ -343,13 +354,13 @@ for (const type of ["touchend", "click"]) {
 }
 player.onState = () => { log(`sound ${player.ctx.state}`); render(); };
 player.log = log;
-$("prev").onclick = () => { current--; saveAll(); render(); };
-$("next").onclick = () => { current++; saveAll(); render(); };
+onDown($("prev"), () => { current--; saveAll(); render(); });
+onDown($("next"), () => { current++; saveAll(); render(); });
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
 player.setVolume(settings.volume / 100);
 // Band mode is for practice only: on stage the click comes from the PA. Stage turns it off.
 const setMode = (mode) => { settings.mode = mode; saveAll(); if (mode === "stage" && band.role) leaveBand(); render(); };
-for (const b of document.querySelectorAll(".modes button")) b.onclick = () => setMode(b.dataset.mode);
+for (const b of document.querySelectorAll(".modes button")) onDown(b, () => setMode(b.dataset.mode));
 onHold($("toPractice"), () => setMode("practice"));
 
 // ---- set list file
@@ -433,7 +444,7 @@ async function updateApp() {
     toast("Could not update the app. Are you online?\n" + err.message, 8000);
   }
 }
-$("settingsBtn").onclick = openSettings;
+onDown($("settingsBtn"), openSettings);
 $("updateApp").onclick = updateApp;
 $("countIn").onchange = (e) => { settings.countIn = Number(e.target.value); saveAll(); };
 $("example").onclick = () => { $("settings").close(); loadExample(); };
@@ -591,7 +602,8 @@ function leaveBand() {
 function renderRole() {
   for (const b of $("bandRole").children) b.classList.toggle("on", b.dataset.role === settings.bandRole);
 }
-$("bandBtn").onclick = toggleBand;
+// Joining turns the sound on, so while it is off, Band waits for the lift. Leaving never waits.
+onDown($("bandBtn"), toggleBand, () => !!band.role || player.running);
 $("bandClose").onclick = () => { stopScan(); $("band").close(); };
 $("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); };
 for (const b of $("bandRole").children) {
