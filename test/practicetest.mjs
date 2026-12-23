@@ -29,7 +29,8 @@ try {
   const text = (id) => js(`document.getElementById(${JSON.stringify(id)}).textContent`);
   const listTop = () => js(`Math.round(document.getElementById("list").getBoundingClientRect().top)`);
   const tapSong = (i) => js(`document.querySelectorAll("#list li")[${i}].click(); true`);
-  const tapBar = (n) => js(`[...document.querySelectorAll("#bars .grid button")].find((b) => b.firstChild.textContent === "${n}").click(); true`);
+  const tapBar = (n) => js(`document.querySelector('#bars .grid button[data-bar="${n}"]').click(); true`);
+  const barLabel = (n) => js(`{ const b = document.querySelector('#bars .grid button[data-bar="${n}"]'); b.firstChild.textContent + "|" + b.lastChild.textContent + "|" + b.lastChild.className }`);
   const tapSection = (name) => js(`[...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === ${JSON.stringify(name)}).click(); true`);
   const playing = () => js(`document.body.classList.contains("playing")`);
   const saved = () => js(`JSON.parse(localStorage.getItem("sc.setlist")).songs`);
@@ -64,7 +65,7 @@ try {
   const seen = new Set();
   for (let i = 0; i < 20; i++) { await sleep(200); seen.add((await text("info")).replace(/ · \d+ bpm$/, "")); }
   check(await playing() && seen.has("Verse · bar 12") && [...seen].every((s) => s === "Count-in" || s === "Verse · bar 12"), "the loop plays bar 12 again and again", [...seen].join(" / "));
-  check(await js(`document.querySelector("#bars .now")?.firstChild.textContent === "12"`), "the bar playing now is framed");
+  check(await js(`document.querySelector("#bars .now")?.dataset.bar === "12"`), "the bar playing now is framed");
   await click("play");
   await tapSection("Intro");
   check((await text("info")) === "Loop bars 1–4", "tap a section name: loop the whole section", await text("info"));
@@ -74,6 +75,43 @@ try {
   check(!(await js(`document.body.classList.contains("mapview")`)) && (await text("info")) === "Loop bars 1–4", "back on the list, the line shows the loop", await text("info"));
   await tapSong(0); await tapSong(2);
   check((await text("info")).startsWith("Tempo map"), "another song: the pick goes back to the start", await text("info"));
+
+  // ---- 4b. lines & tags: 4 bars to a line, the beats big; tap a bar to start a line or give it a tag
+  await click("mapBtn");
+  const rows = () => js(`{ const h = [...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === "Verse"); const r = []; for (let e = h.nextElementSibling; e && e.classList.contains("grid"); e = e.nextElementSibling) r.push(e.children.length); r.join(" ") }`);
+  check((await rows()) === "4 4", "Verse (8 bars) shows 2 lines of 4", await rows());
+  check((await barLabel(12)) === "2|12|", "a bar shows its beats, then its number", await barLabel(12));
+  const editBar = (n, line, tag) => js(`document.querySelector('#bars .grid button[data-bar="${n}"]').click(); document.getElementById("beLine").checked = ${line}; document.getElementById("beTag").value = ${JSON.stringify(tag)}; document.getElementById("beDone").click(); true`);
+  await click("mapEdit");
+  check((await text("mapEdit")) === "✎ Done", "Lines & tags mode is on");
+  await tapBar(7);
+  check((await js(`document.getElementById("barEd").open`)) && (await text("beWhere")) === "Verse, bar 3 of 8" && (await text("info")).startsWith("Tempo map"), "tap a bar: its panel opens, the start does not change", await text("beWhere"));
+  check(!(await js(`document.getElementById("beLine").checked`)), "bar 3 of a section does not start a line");
+  await click("beCancel");
+  await editBar(7, true, "");
+  await editBar(12, false, "🥁 fill");
+  check((await rows()) === "2 2 4", "a new line at bar 3 of the section", await rows());
+  check((await barLabel(12)) === "2|🥁 fill|tag", "the tag shows in place of the bar number", await barLabel(12));
+  let v = (await saved())[2].parts[1];
+  check(v.lines === "2 2 4" && JSON.stringify(v.tags) === '{"8":"🥁 fill"}', "lines and tags are saved on the section", JSON.stringify(v));
+  await editBar(9, false, "");
+  check((await rows()) === "2 6", "turning off a line start joins two lines", await rows());
+  check((await js(`getComputedStyle(document.querySelectorAll("#bars .grid")[2]).gridTemplateColumns.split(" ").length`)) === 6, "a 6-bar line has 6 columns");
+  await editBar(7, false, ""); await editBar(5, true, "");
+  await editBar(12, false, "");
+  v = (await saved())[2].parts[1];
+  check(v.lines === "8" && v.tags === undefined, "removing the tag removes tags", JSON.stringify(v));
+  await editBar(9, true, "");
+  v = (await saved())[2].parts[1];
+  check(v.lines === undefined, "back to 4 a line: lines is removed", JSON.stringify(v));
+  await editBar(16, false, "vox in");
+  await click("mapEdit");
+  await tapBar(5);
+  check((await text("info")) === "From bar 5 · Verse" && !(await js(`document.getElementById("barEd").open`)), "after Done, a tap picks the bar again", await text("info"));
+  await click("mapBack");
+  await click("edit"); await click("edSave");
+  check((await saved())[2].parts[2].tags?.["4"] === "vox in", "the song editor keeps the tags", JSON.stringify((await saved())[2].parts[2]));
+  await tapSong(0); await tapSong(2);
 
   // ---- 5. edit a tempo map
   await click("edit");

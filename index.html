@@ -38,7 +38,10 @@
       <button id="next">Next ▶</button>
     </div>
     <div id="upnext" class="stage-only leader-only"><div id="next1"></div><div id="next2"></div></div>
-    <label class="switch map-only"><span>Loop <small id="loopHint"></small></span><input type="checkbox" id="loop"></label>
+    <div id="mapTools" class="map-only">
+      <label class="switch"><span>Loop <small id="loopHint"></small></span><input type="checkbox" id="loop"></label>
+      <button id="mapEdit">✎ Lines &amp; tags</button>
+    </div>
   </section>
 
   <!-- Practice: the part below the song scrolls on its own; the part above always stays. -->
@@ -99,6 +102,17 @@
   <p id="bandError" class="error"></p>
   <p id="bandDetails" class="small"></p>
   <button id="bandClose" class="wide">Close</button>
+</dialog>
+
+<dialog id="barEd">
+  <h2 id="beTitle">Bar</h2>
+  <p id="beWhere" class="small"></p>
+  <label class="check"><input id="beLine" type="checkbox"> New line starts here</label>
+  <label>Tag <input id="beTag" autocomplete="off" placeholder="like 🥁 fill"></label>
+  <div class="row">
+    <button id="beCancel">Cancel</button>
+    <button id="beDone" class="primary">Done</button>
+  </div>
 </dialog>
 
 <dialog id="editor">

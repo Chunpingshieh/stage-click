@@ -1,4 +1,4 @@
-import { bars, checkSetlist, clicks, formatSetlist, isSteady, noAccent, parseBars } from "./song.js";
+import { bars, checkSetlist, clicks, formatSetlist, isSteady, lineLengths, noAccent, parseBars } from "./song.js";
 import { Player } from "./player.js";
 import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
@@ -89,6 +89,7 @@ function render() {
   document.body.classList.toggle("playing", player.playing);
   for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
   if (mapOpen && (!has || onStage() || isSteady(song()))) mapOpen = false;
+  if (!mapOpen) editingMap = false;
   document.body.classList.toggle("mapview", mapOpen);
   $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = has;
   $("vol").value = settings.volume;
@@ -158,24 +159,76 @@ function renderMap(s) {
     h.innerHTML = `<span></span><small>${g.bpm}</small>`;
     h.firstChild.textContent = g.name;
     h.classList.toggle("on", !loop && p.from >= first && p.from <= last);
-    h.onclick = () => choose(first, last);
+    h.onclick = () => { if (!editingMap) choose(first, last); };
     sectionHeads[gi] = h;
-    const grid = document.createElement("div");
-    grid.className = "grid";
-    for (const b of g.bars) {
-      const btn = document.createElement("button");
-      btn.innerHTML = `${b.bar}<small>${b.beats}</small>`;
-      btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
-      btn.onclick = () => choose(b.bar, b.bar);
-      barButtons[b.bar] = btn;
-      sectionOf[b.bar] = gi;
-      grid.append(btn);
+    out.push(h);
+    // one row per line; a long line gets narrower bars (up to 8 in a row)
+    const head = s.parts[g.part], tags = head.tags || {};
+    let k = 0;
+    for (const len of lineLengths(head.lines, g.bars.length)) {
+      const grid = document.createElement("div");
+      grid.className = "grid";
+      grid.style.gridTemplateColumns = `repeat(${Math.min(Math.max(4, len), 8)}, 1fr)`;
+      for (const b of g.bars.slice(k, k + len)) {
+        const n = b.bar - first + 1, tag = tags[n];
+        const btn = document.createElement("button");
+        btn.dataset.bar = b.bar;
+        btn.innerHTML = `<b></b><small></small>`;
+        btn.firstChild.textContent = b.beats;
+        btn.lastChild.textContent = tag || b.bar;
+        btn.lastChild.classList.toggle("tag", !!tag);
+        btn.className = loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
+        btn.onclick = () => (editingMap ? editBar(s, g, n) : choose(b.bar, b.bar));
+        barButtons[b.bar] = btn;
+        sectionOf[b.bar] = gi;
+        grid.append(btn);
+      }
+      k += len;
+      out.push(grid);
     }
-    out.push(h, grid);
   });
   $("bars").replaceChildren(...out);
+  $("mapEdit").textContent = editingMap ? "✎ Done" : "✎ Lines & tags";
+  $("mapEdit").classList.toggle("on", editingMap);
   nowBar = 0;
 }
+
+// Lines & tags mode: tap a bar to start a new line there, or give it a tag.
+// Both are kept on the section's first part, with bar numbers counted inside the section.
+let editingMap = false, barEd = null;
+$("mapEdit").onclick = () => { editingMap = !editingMap; render(); };
+function editBar(s, g, n) {
+  const head = s.parts[g.part];
+  barEd = { head, n, count: g.bars.length };
+  $("beTitle").textContent = `Bar ${g.bars[n - 1].bar}`;
+  $("beWhere").textContent = `${g.name}, bar ${n} of ${g.bars.length}`;
+  $("beLine").checked = lineStarts(head, g.bars.length).includes(n);
+  $("beLine").disabled = n === 1;   // the first bar of a section always starts a line
+  $("beTag").value = (head.tags || {})[n] || "";
+  $("barEd").showModal();
+  document.activeElement.blur();
+}
+function lineStarts(head, count) {
+  const starts = [];
+  let at = 1;
+  for (const len of lineLengths(head.lines, count)) { starts.push(at); at += len; }
+  return starts;
+}
+$("beCancel").onclick = () => $("barEd").close();
+$("beDone").onclick = () => {
+  const { head, n, count } = barEd;
+  let starts = lineStarts(head, count).filter((x) => x !== n);
+  if ($("beLine").checked) starts.push(n);
+  starts.sort((a, b) => a - b);
+  const lines = starts.map((x, i) => (starts[i + 1] ?? count + 1) - x).join(" ");
+  if (lines === lineLengths("", count).join(" ")) delete head.lines;   // the same as 4 to a line
+  else head.lines = lines;
+  const tag = $("beTag").value.trim();
+  head.tags = { ...head.tags, [n]: tag };
+  if (!tag) delete head.tags[n];
+  if (!Object.keys(head.tags).length) delete head.tags;
+  saveAll(); $("barEd").close(); render();
+};
 
 // Auto scroll: the list shows the current song when the song changes, the map shows the
 // picked section when it opens and each new section while a song plays.
@@ -748,7 +801,8 @@ $("edDelete").onclick = () => {
 $("edSave").onclick = () => {
   // the keys in the usual order, so the saved file stays easy to read
   const d = draft, name = d.name.trim();
-  const part = (p) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars });
+  const part = (p) => ({ ...(p.name ? { name: p.name } : {}), bpm: p.bpm, ...(p.to !== undefined ? { to: p.to } : {}), bars: p.bars,
+    ...(p.lines !== undefined ? { lines: p.lines } : {}), ...(p.tags !== undefined ? { tags: p.tags } : {}) });
   const s = isSteady(d) ? { name, bpm: d.bpm, beats: d.beats, ...(d.accent === false ? { accent: false } : {}) }
     : { name, ...(d.countIn !== undefined ? { countIn: d.countIn } : {}), parts: d.parts.map(part) };
   try { checkSetlist({ songs: [s] }); } catch (e) { $("edError").textContent = e.message.replace(/^Song 1 \([^)]*\)(: |, )/, ""); return; }
