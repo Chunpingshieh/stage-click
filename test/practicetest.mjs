@@ -1,4 +1,4 @@
-// Practice mode in one headless Chrome tab: the song view, Play (start from a bar, loop) and Edit.
+// Practice mode in one headless Chrome tab: the List and Song tabs, start from a bar, loop, and Edit.
 // Run: node test/practicetest.mjs [app folder]   (needs Node 22+, Python and Chrome)
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -36,63 +36,75 @@ try {
   const playing = () => js(`document.body.classList.contains("playing")`);
   const saved = () => js(`JSON.parse(localStorage.getItem("sc.lists"))[JSON.parse(localStorage.getItem("sc.list"))].songs`);
 
-  const songBtn = () => click("songBtn");
-  const back = () => click("songBack");
-  const setView = (v) => js(`document.querySelector('#viewSeg [data-view="${v}"]').click(); true`);
+  const tab = (t) => js(`document.querySelector('#tabs [data-tab="${t}"]').click(); true`);
+  const songBtn = () => tab("song");
+  const back = () => tab("list");
+  // Edit: ✎ (bottom right) to go in, ✓ Done to come out
+  const setView = async (v) => { const editing = await js(`document.body.classList.contains("editing")`); if ((v === "edit") !== editing) await click(v === "edit" ? "fab" : "editDone"); };
+  const pick = () => text("pInfo");
   const setTool = (t) => js(`document.querySelector('#toolSeg [data-tool="${t}"]').click(); true`);
   const parts = async () => (await saved())[2].parts;
   const undo = () => click("undo");
 
-  // ---- 1. the song list stays in place for every song; Song opens any song
+  // ---- 1. the song list stays in place for every song; the top bar has only List, Song and ⚙
   const steadyTop = await listTop();
   await tapSong(2);
   check((await listTop()) === steadyTop, "the list does not move for a map song", `${steadyTop} → ${await listTop()}`);
-  check((await text("songBtn")) === "Song" && !(await js(`document.getElementById("songBtn").disabled`)), "the row has Prev, Song, Next");
+  check((await js(`[...document.querySelectorAll("header button")].filter((b) => b.offsetParent).map((b) => b.textContent).join(" ")`)) === "List Song ⚙", "the top bar: List, Song, ⚙");
+  check((await text("pName")) === "Changing song" && (await text("pIc")) === "▶" && (await pick()) === "", "the play row: ▶ and the song, nothing more");
 
   // ---- 2. song view, Play: picking a bar does not play
   await songBtn();
-  check(await js(`document.body.classList.contains("songview") && !document.body.classList.contains("editing")`), "Song opens the song view in Play");
+  check(await js(`document.body.classList.contains("songview") && !document.body.classList.contains("editing")`), "the Song tab shows the song, out of Edit");
   check((await js(`document.querySelectorAll("#bars .grid button").length`)) === 25, "it shows all 25 bars");
   await tapBar(5);
-  check((await text("info")) === "From bar 5 · Verse" && !(await playing()), "tap a bar: start there, nothing plays", await text("info"));
+  check((await pick()) === "From bar 5 · Verse" && !(await playing()), "tap a bar: start there, nothing plays", await pick());
   await tapSection("Speed up");
-  check((await text("info")) === "From bar 13 · Speed up", "tap a section name: start at its first bar", await text("info"));
-  await click("play"); await sleep(2500);
+  check((await pick()) === "From bar 13 · Speed up", "tap a section name: start at its first bar", await pick());
+  const nameTop = await js(`Math.round(document.getElementById("pName").getBoundingClientRect().top)`);
+  await click("pPlay"); await sleep(2500);
   check((await playing()) && /Speed up · bar 1[34]/.test(await text("info")), "Start plays from bar 13", await text("info"));
-  await click("play");
+  check((await text("pIc")) === "■" && (await pick()) === "" && (await js(`Math.round(document.getElementById("pName").getBoundingClientRect().top)`)) === nameTop, "playing: ■, no pick line, the name does not move");
+  const beats = new Set();
+  for (let i = 0; i < 12; i++) { beats.add(await text("pPrev")); await sleep(90); }
+  check([...beats].every((b) => /^[1-4]$/.test(b)) && beats.size > 1, "‹ shows the beat while playing", [...beats].join(" "));
+  await click("pPlay");
+  check((await text("pPrev")) === "‹", "stopped: ‹ again");
 
-  // ---- 3. loop one bar (bar 12 has 2 beats, so it repeats fast)
-  await js(`document.getElementById("loop").click(); true`);
-  check((await text("loopHint")).includes("tap the first bar"), "loop on asks for the first bar");
+  // ---- 3. loop one bar (bar 12 has 2 beats, so it repeats fast): tap it, again (blue), then the last bar
   await tapBar(12);
-  check((await text("loopHint")).includes("tap the last bar"), "then for the last bar");
+  check((await pick()) === "From bar 12 · Verse", "tap bar 12: start there");
   await tapBar(12);
-  check((await text("info")) === "Loop bar 12", "a loop of one bar", await text("info"));
-  await click("play");
+  check((await pick()).includes("tap the last bar") && (await js(`document.querySelector('#bars [data-bar="12"]').className`)) === "wait", "tap it again: a loop starts there, it asks for the last bar", await pick());
+  await tapBar(12);
+  check((await pick()) === "⟳ Loop bar 12", "a loop of one bar", await pick());
+  await click("pPlay");
   const seen = new Set();
   for (let i = 0; i < 20; i++) { await sleep(200); seen.add((await text("info")).replace(/ · \d+ bpm$/, "")); }
   check(await playing() && seen.has("Verse · bar 12") && [...seen].every((s) => s === "Count-in" || s === "Verse · bar 12"), "the loop plays bar 12 again and again", [...seen].join(" / "));
   check(await js(`document.querySelector("#bars .now")?.dataset.bar === "12"`), "the bar playing now is framed");
-  await click("play");
+  await click("pPlay");
   await tapSection("Intro");
-  check((await text("info")) === "Loop bars 1–4", "tap a section name: loop the whole section", await text("info"));
+  check((await pick()) === "", "with a loop, a tap ends it", await pick());
+  await tapSection("Intro");
+  check((await pick()) === "⟳ Loop bars 1–4", "tap the orange section name again: loop the whole section", await pick());
 
   // ---- 4. back to the list; another song resets the pick
   await back();
-  check(!(await js(`document.body.classList.contains("songview")`)) && (await text("info")) === "Loop bars 1–4", "back on the list, the line shows the loop", await text("info"));
+  check(!(await js(`document.body.classList.contains("songview")`)) && (await pick()) === "⟳ Loop bars 1–4", "on the List tab, the play button shows the loop", await pick());
   await tapSong(0); await tapSong(2);
-  check((await text("info")).startsWith("Tempo map"), "another song: the pick goes back to the start", await text("info"));
+  check((await pick()) === "", "another song: the pick goes back to the start", await pick());
 
   // ---- 4b. Edit → Lines: 4 bars to a line; tap a bar to start a line there, again to join back
   await songBtn(); await setView("edit");
-  check(await js(`document.body.classList.contains("editing") && !document.getElementById("tools").hidden && document.getElementById("loopSwitch").hidden`), "Edit shows the tools, not the loop");
+  check(await js(`document.body.classList.contains("editing") && !document.getElementById("tools").hidden && document.getElementById("fab").offsetParent === null`), "✎ opens Edit with the tools; Done takes the ✎ corner");
   const rows = () => js(`{ const h = [...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === "Verse"); const r = []; for (let e = h.nextElementSibling; e && e.classList.contains("grid"); e = e.nextElementSibling) r.push(e.children.length); r.join(" ") }`);
   check((await rows()) === "4 4", "Verse (8 bars) shows 2 lines of 4", await rows());
   check((await barLabel(12)) === "2|12|", "a bar shows its beats, then its number", await barLabel(12));
   await setTool("lines");
   await tapBar(7);
   check((await rows()) === "2 2 4" && (await parts())[1].lines === "2 2 4", "a new line at bar 3 of the section, saved at once", await rows());
-  check((await text("info")).startsWith("Tap a bar: a new line"), "the line under the song says what a tap does", await text("info"));
+  check((await text("toolHint")).startsWith("Tap a bar: a new line"), "the tool row says what a tap does", await text("toolHint"));
   await tapBar(9);
   check((await rows()) === "2 6", "tap a line start: it joins back", await rows());
   await undo();
@@ -120,9 +132,11 @@ try {
 
   // ---- 4d. Edit → Bars: change, copy, delete, move bars and parts, rename, bpm
   await setTool("bars");
-  check((await js(`[...document.querySelectorAll("#bars h3.parthead")].length`)) === 5 && (await js(`document.getElementById("beatsUp").disabled`)), "each part has a head; the bar tools wait for a bar");
+  const toolsH = await js(`document.getElementById("tools").offsetHeight`);
+  check((await js(`[...document.querySelectorAll("#bars h3.parthead")].length`)) === 5 && (await js(`document.getElementById("barTools").hidden`)), "each part has a head; the bar tools wait for a bar");
   await tapBar(12);
   check((await text("barLabel")) === "Bar 12" && (await text("beatsVal")) === "2", "tap a bar: the tools show it", await text("barLabel"));
+  check((await js(`document.getElementById("tools").offsetHeight`)) === toolsH, "the tool row keeps its height", `${toolsH}`);
   const toolTop = await js(`Math.round(document.querySelector('#bars [data-bar="1"]').getBoundingClientRect().top)`);
   await click("beatsUp");
   check((await parts())[1].bars === "4x7 3", "+ adds a beat", (await parts())[1].bars);
@@ -199,35 +213,38 @@ try {
   // ---- 5. count-in, one per song: the Count-in sheet
   await songBtn(); await setView("edit");
   const songRow = () => js(`document.querySelector("#bars .songrow button").textContent`);
-  check((await songRow()) === "Count-inBars 4", "the song's own count-in shows on top", await songRow());
+  check((await songRow()) === "Count-in1 × 4 beats", "the song's own count-in shows on top", await songRow());
   await js(`document.querySelector("#bars .songrow button").click(); true`);
-  check(await js(`document.getElementById("ciSheet").open && document.getElementById("ciBars").value === "4"`), "the sheet opens with the bars typed");
-  const ci = (v) => js(`document.querySelector('#ciSeg [data-ci="${v}"]').click(); true`);
-  await ci("0");
-  check((await saved())[2].countIn === 0, "None saves 0");
-  await ci("2");
-  check((await saved())[2].countIn === 2, "2 bars saves 2");
-  await ci("1");
+  const ciVals = () => js(`document.getElementById("ciBarsVal").textContent + "×" + document.getElementById("ciBeatsVal").textContent`);
+  check(await js(`document.getElementById("ciSheet").open`) && (await ciVals()) === "1×4" && !(await js(`document.querySelector("#ciSheet input:not([type=checkbox])")`)), "the sheet: bars and beats with − and +, no field to type in", await ciVals());
+  await click("ciBarsDown");
+  check((await saved())[2].countIn === 0 && (await text("ciSays")) === "No count-in.", "− to 0 bars saves 0");
+  await click("ciBarsUp"); await click("ciBarsUp");
+  check((await saved())[2].countIn === 2 && (await text("ciSays")) === "Plays 4 + 4 clicks.", "2 bars as long as the first bar saves 2");
+  await click("ciBarsDown");
   check(!("countIn" in (await saved())[2]), "1 bar is the same as none set");
+  await click("ciBeatsDown"); await click("ciBarsUp");
+  check((await saved())[2].countIn === "3 3", "other beats are saved as bars", (await saved())[2].countIn);
   const first = (song) => js(`(async () => { const { clicks } = await import("/song.js"); const c = clicks(${JSON.stringify(song)}); let n = 0; for (const x of c) { if (!x.countIn) break; n++; } return n; })()`);
   check((await first({ name: "a", bpm: 120, beats: 3 })) === 3 && (await first({ name: "a", bpm: 120, beats: 3, countIn: 0 })) === 0 && (await first({ name: "a", bpm: 120, beats: 3, countIn: 2 })) === 6 && (await first({ name: "a", parts: [{ bpm: 120, bars: "5" }], countIn: "3 3" })) === 6, "count-in clicks: none set 1 bar, 0, 2 bars, bars typed");
-  await ci("bars");
-  check((await saved())[2].countIn === "4", "Bars… types the first bar");
+  await click("ciBarsDown"); await click("ciBeatsUp");
+  check((await saved())[2].countIn === undefined, "back to 1 bar of 4: none set", (await saved())[2].countIn);
   await click("ciDone");
 
   // ---- 5b. count-in at a tempo jump (beta): over the end of Odd bars (170 bpm), into Ending (120 bpm)
   await setTool("bars");
   await js(`document.querySelector('#bars h3.parthead[data-part="4"] small.tapme').click(); true`);
-  await field("countIn", "4");
+  check((await js(`document.querySelector('#bars .panel').textContent`)).includes("Speed up/down to (gradual)"), "the ramp field says what it does");
+  await js(`document.querySelector('#bars .panel .cistep [aria-label="More bars"]').click(); true`);
   const ending = (await parts())[4];
   check(JSON.stringify(Object.keys(ending)) === '["name","bpm","bars","countIn"]' && ending.countIn === "4", "the part's count-in is saved after its bars", JSON.stringify(ending));
   check((await js(`document.querySelector('#bars h3.parthead[data-part="4"] .ci').className`)) === "ci off", "the chip shows it, dim while the switch is off");
   // bar 21 (5 beats) and bar 22 (6 beats) at 170, then Ending at bar 23
   const listen = async () => {
-    await setView("play"); await tapBar(21); await click("play");
+    await setView("play"); await tapBar(21); await click("pPlay");
     const heard = [];
     for (let i = 0; i < 60; i++) { heard.push(await js(`document.getElementById("info").textContent + "|" + document.querySelectorAll("#dots i").length + "|" + (document.querySelector("#info .countinto") ? 1 : 0)`)); await sleep(100); }
-    await click("play"); await setView("edit");
+    await click("pPlay"); await setView("edit");
     return heard;
   };
   let heard = await listen();
@@ -242,33 +259,39 @@ try {
   await jump(false);
   await back();
 
-  // ---- 6a. a steady song with no accent: every click the same, one blinking dot
+  // ---- 6a. a steady song: the same tiles in and out of Edit; with no accent every click is the same
   await tapSong(0);
   await songBtn();
-  check((await text("info")) === "120 bpm · 4 beats" && (await js(`document.getElementById("loopSwitch").hidden`)), "a steady song opens too, with no loop");
+  const tiles = () => js(`[...document.querySelectorAll("#bars .tile")].map((t) => (t.querySelector("b, input").value ?? t.querySelector("b").textContent) + " " + t.querySelector("small").textContent).join(" | ") + " | " + document.querySelector("#bars .acc").textContent`);
+  check((await tiles()) === "120 bpm | 4 beats per bar | Accent on beat 1On" && !(await js(`document.querySelector("#bars .acc input")`)), "a steady song: bpm and beats as tiles, accent as a plain On", await tiles());
   await setView("edit");
-  check((await js(`document.getElementById("tools").hidden`)) && (await js(`!document.querySelector('#ciSeg [data-ci="bars"]') || true`)), "a steady song has no bar tools");
-  await js(`{ const c = document.querySelector("#bars .card input[type=checkbox]"); c.checked = true; c.dispatchEvent(new Event("change")); } true`);
-  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":120,"beats":4,"accent":false}', "No accent saves accent: false", JSON.stringify((await saved())[0]));
+  check((await js(`document.getElementById("tools").hidden`)), "a steady song has no bar tools");
+  check(await js(`document.querySelectorAll("#bars .tile input").length === 2 && !!document.querySelector("#bars .acc input.sw") && getComputedStyle(document.querySelector("#bars .tile button")).visibility === "visible"`), "in Edit the same tiles, with − +, and a switch for the accent");
+  await js(`{ const c = document.querySelector("#bars .acc input"); c.checked = false; c.dispatchEvent(new Event("change")); } true`);
+  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":120,"beats":4,"accent":false}', "accent off saves accent: false", JSON.stringify((await saved())[0]));
   await back();
-  check((await text("info")) === "120 bpm · no accent", "the line says no accent", await text("info"));
-  await click("play");
+  await click("pPlay");
   const looks = [];
-  for (let i = 0; i < 30; i++) { looks.push(await js(`[...document.querySelectorAll("#dots i")].map((d) => d.className).join(",") + "|" + document.getElementById("info").textContent`)); await sleep(70); }
-  await click("play");
+  for (let i = 0; i < 30; i++) { looks.push(await js(`[...document.querySelectorAll("#dots i")].map((d) => d.className).join(",") + "|" + document.getElementById("info").textContent + "|" + document.getElementById("pPrev").textContent`)); await sleep(70); }
+  await click("pPlay");
+  check(looks.some((l) => l.endsWith("|•")) && looks.every((l) => l.endsWith("|•") || l.endsWith("|‹")), "no accent: ‹ shows a dot, not a beat number", [...new Set(looks.map((l) => l.split("|")[2]))].join(" / "));
   const dots = looks.map((l) => l.split("|")[0]);
   check(dots.every((d) => !d.includes(",") && !d.includes("accent")), "one dot, never an accent", [...new Set(dots)].join(" / "));
   check(dots.some((d) => d.includes("on")) && dots.some((d) => !d.includes("on")), "the dot blinks", [...new Set(dots)].join(" / "));
-  check(looks.some((l) => l.endsWith("|120 bpm")) && !looks.some((l) => l.includes("bar")), "no bar number while it plays", [...new Set(looks.map((l) => l.split("|")[1]))].join(" / "));
+  check(looks.some((l) => l.includes("|120 bpm|")) && !looks.some((l) => l.includes("bar")), "no bar number while it plays", [...new Set(looks.map((l) => l.split("|")[1]))].join(" / "));
   await songBtn(); await setView("edit");
-  const num = (k, v) => js(`{ const i = [...document.querySelectorAll("#bars .card input[type=number]")][${k}]; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("change")); } true`);
+  const num = (k, v) => js(`{ const i = [...document.querySelectorAll("#bars .tile input")][${k}]; i.value = ${JSON.stringify(v)}; i.dispatchEvent(new Event("change")); } true`);
+  check((await js(`[...document.querySelectorAll("#bars .tile input")].map((i) => i.inputMode).join()`)) === "decimal,numeric", "typing bpm or beats opens the number pad, not letters");
   await num(1, "3.5");
   await num(0, "132");
-  await js(`{ const c = document.querySelector("#bars .card input[type=checkbox]"); c.checked = false; c.dispatchEvent(new Event("change")); } true`);
-  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":132,"beats":4}', "bpm changes; a wrong beats is refused; accent goes", JSON.stringify((await saved())[0]));
+  const press = (label) => js(`{ const b = document.querySelector('#bars .tile [aria-label="${label}"]'); b.dispatchEvent(new PointerEvent("pointerdown", { isPrimary: true, button: 0, bubbles: true })); b.dispatchEvent(new PointerEvent("pointerup", { isPrimary: true, button: 0, bubbles: true })); } true`);
+  await press("More bpm"); await press("More bpm"); await press("Less bpm");
+  await js(`{ const c = document.querySelector("#bars .acc input"); c.checked = true; c.dispatchEvent(new Event("change")); } true`);
+  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":133,"beats":4}', "bpm typed and − +; a wrong beats is refused; accent back on", JSON.stringify((await saved())[0]));
   await js(`document.querySelector("#bars .songrow button").click(); true`);
-  check(await js(`document.querySelector('#ciSeg [data-ci="bars"]').hidden && document.getElementById("jumpRow").hidden`), "a steady song's count-in: none, 1 or 2 bars");
-  await ci("2");
+  check(await js(`document.getElementById("ciBeatsRow").hidden && document.getElementById("jumpRow").hidden`), "a steady song's count-in: bars only, in its own beats");
+  await click("ciBarsUp");
+  check(await js(`document.getElementById("ciBarsUp").disabled`), "up to 2 bars");
   await click("ciDone");
   check((await saved())[0].countIn === 2, "a steady song keeps its own count-in");
 
@@ -279,14 +302,16 @@ try {
   check((await saved())[0].name === "Steady song" && (await js(`document.getElementById("songName").value`)) === "Steady song", "a song needs a name");
   await js(`document.querySelector('#songType [data-type="map"]').click(); true`);
   const s0 = (await saved())[0];
-  check(JSON.stringify(s0) === '{"name":"Steady song","countIn":2,"parts":[{"name":"Part 1","bpm":132,"bars":"4x8"}]}', "Steady → Tempo map gives one part of 8 bars", JSON.stringify(s0));
+  check(JSON.stringify(s0) === '{"name":"Steady song","countIn":2,"parts":[{"name":"Part 1","bpm":133,"bars":"4x8"}]}', "Steady → Tempo map gives one part of 8 bars", JSON.stringify(s0));
   check(!(await js(`document.getElementById("songUp")`)), "no Move up / down in the Song sheet: the list's Edit moves songs");
   await click("songDone");
   await undo();
-  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":132,"beats":4,"countIn":2}', "↶ makes it steady again", JSON.stringify((await saved())[0]));
+  check(JSON.stringify((await saved())[0]) === '{"name":"Steady song","bpm":133,"beats":4,"countIn":2}', "↶ makes it steady again", JSON.stringify((await saved())[0]));
   await back();
+  await click("fab");
+  check(await js(`document.body.classList.contains("listedit") && document.getElementById("add").offsetParent !== null`), "List tab, ✎: + Song is there");
   await click("add");
-  check(await js(`document.body.classList.contains("editing") && document.getElementById("songSheet").open`) && (await text("title")) === "New song", "+ Add song opens the new song in Edit, with its Song sheet");
+  check(await js(`document.body.classList.contains("editing") && document.getElementById("songSheet").open`) && (await text("pName")) === "New song", "+ Song opens the new song in the Song tab's Edit, with its Song sheet");
   await js(`window.confirm = () => true; document.getElementById("songDelete").click(); true`);
   check((await saved()).length === 3 && !(await js(`document.body.classList.contains("songview")`)), "Delete song goes back to the list");
 
@@ -303,22 +328,22 @@ try {
   await js(`localStorage.setItem("sc.lists", ${JSON.stringify(JSON.stringify([{ title: "Long", ...many }]))}); localStorage.setItem("sc.list", "0"); localStorage.setItem("sc.current", "0"); true`);
   await T.go(URL_);
   const top = (sel) => js(`Math.round(document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().top)`);
-  const playTop = await top("#play");
+  const playTop = await top("#pPlay");
   await js(`document.getElementById("scroller").scrollTop = 600; true`);
-  check((await top("#play")) === playTop && (await js(`document.getElementById("scroller").scrollTop`)) > 0 && (await js(`scrollY`)) === 0, "only the list scrolls; Start stays in place");
+  check((await top("#pPlay")) === playTop && (await js(`document.getElementById("scroller").scrollTop`)) > 0 && (await js(`scrollY`)) === 0, "only the list scrolls; Start stays in place");
   const inView = (sel) => js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(), b = document.getElementById("scroller").getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; })()`);
   await js(`document.getElementById("scroller").scrollTop = 0; true`);
-  for (let i = 0; i < 24; i++) await click("next");
-  check(await inView("#list li.on"), "Next scrolls the list to the current song", await text("title"));
-  for (let i = 0; i < 24; i++) await click("prev");
-  await click("songBtn");
+  for (let i = 0; i < 24; i++) await click("pNext");
+  check(await inView("#list li.on"), "› scrolls the list to the current song", await text("pName"));
+  for (let i = 0; i < 24; i++) await click("pPrev");
+  await songBtn();
   await tapBar(57);
-  await click("songBack"); await click("songBtn");
+  await back(); await songBtn();
   const headTop = (name) => js(`(() => { const h = [...document.querySelectorAll("#bars h3")].find((h) => h.firstChild.textContent === ${JSON.stringify(name)}); return Math.round(h.getBoundingClientRect().top - document.getElementById("scroller").getBoundingClientRect().top) + 0; })()`);
   check(Math.abs(await headTop("S8")) <= 2, "the song view opens at the picked section", `S8 at ${await headTop("S8")} px`);
-  await click("play"); await sleep(2800);
+  await click("pPlay"); await sleep(2800);
   check(Math.abs(await headTop("S9")) <= 2, "while playing, a new section scrolls to the top", `S9 at ${await headTop("S9")} px, ${await text("info")}`);
-  await click("play");
+  await click("pPlay");
 
   check((await js(`JSON.parse(localStorage.getItem("sc.log")).filter((l) => l.includes("error")).join(" / ")`)) === "", "no errors in the log");
 } catch (e) {

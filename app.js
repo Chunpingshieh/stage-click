@@ -69,22 +69,23 @@ function toast(text, ms = 3500) {
 
 const onStage = () => settings.mode === "stage";
 
-// Practice: the song view (Song). It has two modes:
-//   Play: pick the bar Start plays from, or a range of bars to loop. The pick goes back to the
-//         start when the song changes.
-//   Edit: change the song. Every change saves at once; ↶ takes it back (see track()).
-let view = null;            // null: the song list; "play" or "edit": the song view of the current song
-let pick = { song: null, from: 1, loopTo: null, waiting: false };   // waiting: loop has its first bar, needs the last
+// Practice has two tabs: List and Song. ✎ (bottom right) edits the tab you see.
+//   Song: tap a bar to start there; tap it again, then the last bar, for a loop. The pick goes
+//         back to the start when the song changes.
+//   Edit (Song): change the song. Every change saves at once; ↶ takes it back (see track()).
+let view = null;            // null: the List tab; "play" or "edit": the Song tab, out of or in Edit
+let pick = { song: null, from: 1, loopTo: null, waiting: false };   // waiting: a loop has its first bar, needs the last
 function picked() {
   const s = songs()[current];
   if (pick.song !== s) pick = { song: s, from: 1, loopTo: null, waiting: false };
   return pick;
 }
-// "From bar 5 · Verse", "Loop bars 9–14", or "" when Start plays the whole song.
+// "From bar 5 · Verse", "⟳ Loop bars 9–14", or "" when Start plays the whole song.
 function pickText(s) {
   const p = picked();
-  if (onStage() || isSteady(s) || (p.from === 1 && p.loopTo === null)) return "";
-  if (p.loopTo !== null) return p.loopTo === p.from ? `Loop bar ${p.from}` : `Loop bars ${p.from}–${p.loopTo}`;
+  if (onStage() || isSteady(s) || (p.from === 1 && p.loopTo === null && !p.waiting)) return "";
+  if (p.waiting) return `⟳ Loop from ${p.from} · tap the last bar`;
+  if (p.loopTo !== null) return p.loopTo === p.from ? `⟳ Loop bar ${p.from}` : `⟳ Loop bars ${p.from}–${p.loopTo}`;
   const name = sectionName(s, bars(s)[p.from - 1].part);
   return `From bar ${p.from}` + (name ? ` · ${name}` : "");
 }
@@ -108,40 +109,42 @@ function render() {
   const has = songs().length > 0;
   if (current >= songs().length) current = Math.max(0, songs().length - 1);
   if (view && (!has || onStage())) closeSong();
-  if (listEdit && (!has || onStage() || view)) listEdit = null;
-  document.body.classList.toggle("practice", settings.mode === "practice");
-  document.body.classList.toggle("playing", player.playing);
-  document.body.classList.toggle("songview", !!view);
-  document.body.classList.toggle("editing", view === "edit");
-  document.body.classList.toggle("listedit", !!listEdit);
-  for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
-  $("now").hidden = !has; $("list").hidden = !has; $("empty").hidden = lists.length > 0;
-  $("listbar").hidden = !lists.length; $("noSongs").hidden = has || !lists.length;
+  if (listEdit && (!lists.length || onStage() || view)) listEdit = null;
+  const body = document.body.classList;
+  body.toggle("practice", settings.mode === "practice");
+  body.toggle("playing", player.playing);
+  body.toggle("songview", !!view);
+  body.toggle("editing", view === "edit");
+  body.toggle("listedit", !!listEdit);
+  body.toggle("anyedit", view === "edit" || !!listEdit);
+  for (const b of $("tabs").children) b.classList.toggle("on", (b.dataset.tab === "song") === !!view);
+  $("tabs").children[1].disabled = !has;
+  $("now").hidden = !has; $("prow").hidden = !has; $("list").hidden = !has; $("empty").hidden = lists.length > 0;
+  $("noSongs").hidden = has || !lists.length;
   if (lists.length) $("listName").textContent = setlist().title;
-  $("listBtn").disabled = player.playing;
-  $("listEditBtn").disabled = player.playing || !has;
+  $("listBtn").disabled = $("add").disabled = player.playing;
+  $("fab").hidden = !lists.length;
+  $("fab").disabled = player.playing;
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
   $("prev").disabled = player.playing || current === 0;
   $("next").disabled = player.playing || current >= songs().length - 1;
-  $("add").disabled = player.playing;
-  if (!has) return;
+  renderPlayRow();
+  if (listEdit) renderListEdit();
+  if (!has) { $("list").replaceChildren(); return; }
 
   const s = song();
   track(s);
   shareSong(s);
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
-  const p = picked(), text = view === "edit" ? "" : pickText(s);
-  $("info").className = text && p.loopTo !== null ? "loop" : text && !player.playing ? "pick" : "";
-  if (!player.playing) { $("info").textContent = view === "edit" ? editHint(s) : text || summary(s); drawDots(null); }
+  if (!player.playing) { $("info").textContent = summary(s); drawDots(null); }
   const upNext = (label, i) => (i < songs().length ? `${label}: ${i + 1}. ${songs()[i].name}` : "");
   $("next1").textContent = upNext("Next", current + 1) || "Last song";
   $("next2").textContent = upNext("Then", current + 2);
 
-  if (listEdit) renderListEdit();
-  else {
+  if (!listEdit) {
     listKey = "";
     $("list").replaceChildren(...songs().map((x, i) => {
       const li = document.createElement("li");
@@ -158,6 +161,25 @@ function render() {
   autoScroll();
 }
 
+// Practice: ‹ ▶ song ›. The pick line ("From bar 9", "⟳ Loop") shows only while stopped.
+// While a song plays, frame() flashes the button on each click and shows the beat in ‹.
+function renderPlayRow() {
+  const s = song();
+  $("pIc").textContent = player.playing ? "■" : "▶";
+  $("pName").textContent = s ? s.name : "";
+  $("pInfo").innerHTML = "";
+  const text = s && !player.playing && !following() ? pickText(s) : "";
+  if (text) $("pInfo").append(h("b", {}, text));
+  $("pPlay").classList.toggle("stop", player.playing);
+  $("pPlay").classList.remove("follow");
+  if (!player.playing) {
+    $("pPlay").classList.remove("flash", "accent", "countin");
+    $("pPrev").className = "pn leader-only"; $("pPrev").textContent = "‹";
+  }
+  $("pPrev").disabled = !player.playing && current === 0;
+  $("pNext").disabled = player.playing || current >= songs().length - 1;
+}
+
 function openSong() {
   view = "play"; undoSteps = []; seen = ""; barsKey = ""; sel = 0; panel = -1; renaming = -1;
   render();
@@ -166,15 +188,37 @@ function closeSong() {
   view = null; undoSteps = []; seen = ""; barsKey = "";
   for (const d of ["ciSheet", "songSheet"]) if ($(d).open) $(d).close();
 }
-onDown($("songBtn"), openSong);
-onDown($("songBack"), () => { closeSong(); render(); });
-for (const b of $("viewSeg").children) onDown(b, () => { view = b.dataset.view; sel = 0; panel = -1; renaming = -1; render(); });
+// The tabs leave Edit. List ⇄ Song keeps the song and its pick.
+for (const b of $("tabs").children) {
+  onDown(b, () => {
+    document.activeElement.blur();
+    listEdit = null;
+    if (b.dataset.tab === "list") { if (view) closeSong(); }
+    else if (!view) { if (songs().length) return openSong(); }
+    else { view = "play"; sel = 0; panel = -1; renaming = -1; }
+    render();
+  });
+}
+// ✎ edits the tab you see; ✓ Done (in the same corner) ends it.
+onDown($("fab"), () => {
+  if (player.playing || !lists.length) return;
+  if (view) { view = "edit"; sel = 0; panel = -1; renaming = -1; }
+  else { listEdit = new Set(); $("scroller").scrollTop = 0; }
+  render();
+});
+$("editDone").onclick = () => {
+  document.activeElement.blur();
+  if (view) { view = "play"; sel = 0; panel = -1; renaming = -1; }
+  listEdit = null;
+  render();
+};
 
 // Undo: each change of the song (in Edit) keeps the song as it was before, up to 50 steps.
 // A change saves at once. The steps are gone when the song view closes.
-let undoSteps = [], seen = "";
+let undoSteps = [], seen = "", seenAt = "";
 function track(s) {
-  const now = JSON.stringify(s);
+  const now = JSON.stringify(s), at = `${listAt}:${current}`;
+  if (at !== seenAt) { undoSteps = []; seen = ""; seenAt = at; }   // ‹ › picked another song: its own steps
   if (view === "edit" && seen && now !== seen) {
     undoSteps.push(seen);
     if (undoSteps.length > 50) undoSteps.shift();
@@ -197,19 +241,16 @@ let brush = { text: "", color: "white" }; // Tags: the tag a tap puts on
 let sel = 0;                              // Bars: the bar picked (0: none)
 let panel = -1;                           // Bars: the part whose bpm panel is open
 let renaming = -1;                        // Bars: the part whose name is being typed
-function editHint(s) {
-  if (isSteady(s)) return summary(s);
-  if (tool === "lines") return "Tap a bar: a new line starts there. Again: joins back.";
-  if (tool === "tags") return "Tap bars to put the tag on. Again: takes it off.";
-  return sel ? "Beats · rest after it · copy · delete" : "Tap a bar to change it. Hold and drag a bar or ☰ to move.";
-}
 for (const b of $("toolSeg").children) onDown(b, () => { tool = b.dataset.tool; sel = 0; panel = -1; renaming = -1; render(); });
 
 let chipsKey = "";
 function renderTools(s) {
   for (const b of $("toolSeg").children) b.classList.toggle("on", b.dataset.tool === tool);
+  // one row for every tool: what a tap does, the tag to put on, or the picked bar's tools
   $("brush").hidden = $("chips").hidden = tool !== "tags";
-  $("barTools").hidden = tool !== "bars";
+  $("barTools").hidden = tool !== "bars" || !sel;
+  $("toolHint").hidden = tool === "tags" || (tool === "bars" && !!sel);
+  $("toolHint").textContent = tool === "lines" ? "Tap a bar: a new line starts there. Again: joins back." : "Tap a bar to change it. Hold and drag a bar or ☰ to move.";
   if (tool === "tags") {
     for (const b of $("brushColors").children) b.setAttribute("aria-pressed", b.dataset.color === brush.color);
     // the tags the song has, to pick one again with a tap
@@ -237,15 +278,12 @@ $("brushColors").append(...TAG_COLORS.map((color) => h("button", { class: color,
 let barsKey = "", scrollEnd = false;
 function renderSong(s) {
   const p = picked(), loop = p.loopTo !== null, edit = view === "edit";
-  for (const b of $("viewSeg").children) b.classList.toggle("on", b.dataset.view === view);
   $("undo").disabled = !undoSteps.length;
-  $("loopSwitch").hidden = edit || isSteady(s);
-  $("loop").checked = loop;
-  $("loopHint").textContent = !loop ? "" : p.waiting ? "tap the last bar" : p.loopTo === p.from ? "tap the first bar, then the last" : "";
   $("tools").hidden = isSteady(s);
   if (sel > (isSteady(s) ? 0 : bars(s).length)) sel = 0;
   if (edit && !isSteady(s)) renderTools(s);
-  const key = JSON.stringify([s, view, tool, sel, panel, renaming, p.from, p.loopTo, settings.jumpCountIns]);
+  else $("chips").hidden = true;
+  const key = JSON.stringify([s, view, tool, sel, panel, renaming, p.from, p.loopTo, p.waiting, settings.jumpCountIns]);
   if (key === barsKey) return;
   barsKey = key;
   const out = [];
@@ -254,8 +292,14 @@ function renderSong(s) {
       h("button", { onclick: () => openSheet("ciSheet") }, "Count-in", h("span", {}, countInText(s))),
       h("button", { onclick: () => openSheet("songSheet") }, "Song", h("span", {}, "name, type, delete"))));
   }
-  if (isSteady(s)) out.push(edit ? steadyCard(s) : h("p", { class: "note" }, "A steady song has no bars to pick. Start plays until you stop."));
-  else out.push(...grids(s));
+  if (isSteady(s)) out.push(...steadyCard(s, edit));
+  else {
+    if (!edit) {
+      const hint = p.waiting ? "Now tap the last bar of the loop." : loop ? "Tap any bar to end the loop." : "Tap a bar: start there. Tap it again: loop.";
+      out.push(h("p", { class: p.waiting || loop ? "hintline loop" : "hintline" }, hint));
+    }
+    out.push(...grids(s));
+  }
   if (edit && !isSteady(s) && tool === "bars") out.push(h("button", { id: "addPart", class: "wide", onclick: addPart }, "+ Add part"));
   $("bars").replaceChildren(...out);
   nowBar = 0;
@@ -275,8 +319,9 @@ function grids(s) {
     const head = s.parts[g.head], tags = head.tags || {}, first = g.bars[0].bar, last = g.bars.at(-1).bar;
     const starts = lineStarts(head, g.bars.length);
     if (!barTool) {
-      const on = !edit && !loop && p.from >= first && p.from <= last;
-      sectionHeads[gi] = h("h3", { class: on ? "on" : null, onclick: () => { if (!edit) choose(first, last); } },
+      // orange: Start plays from here, so a tap now loops the section. Blue: in the loop.
+      const cls = edit ? null : loop ? (first >= p.from && last <= p.loopTo ? "in" : null) : !p.waiting && p.from === first ? "on" : null;
+      sectionHeads[gi] = h("h3", { class: cls, onclick: () => { if (!edit) choose(first, last, true); } },
         h("span", {}, head.name || "Start"), h("span", {}, countInChip(head, g.head), h("small", {}, bpmText(head))));
       out.push(sectionHeads[gi]);
     }
@@ -295,7 +340,9 @@ function grids(s) {
           h("b", {}, b.beats), h("small", { class: tag.text ? `tag ${tag.color}` : null }, tag.text || b.bar),
           b.rest ? h("span", { class: "rest" }, `r${b.rest}`) : null,
           edit && tool === "lines" && n > 1 && starts.includes(n) ? h("span", { class: "nl" }, "⏎") : null);
-        btn.className = edit ? (barTool && sel === b.bar ? "sel" : "") : loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "") : b.bar === p.from ? "start" : "";
+        btn.className = edit ? (barTool && sel === b.bar ? "sel" : "")
+          : loop ? (b.bar >= p.from && b.bar <= p.loopTo ? "in" : "")
+          : b.bar === p.from ? (p.waiting ? "wait" : "start") : "";
         barButtons[b.bar] = btn;
         sectionOf[b.bar] = gi;
         grid.append(btn);
@@ -323,34 +370,85 @@ function partHead(s, j) {
   return [head, h("div", { class: "panel" },
     h("div", { class: "two" },
       field("bpm", "bpm", { type: "number", inputmode: "decimal" }),
-      field("Speed change to", "to", { type: "number", inputmode: "decimal", placeholder: "none" })),
-    j > 0 ? field(["Count-in over the part before ", h("span", { class: "beta" }, "beta")], "countIn", { placeholder: "none, or like 4", autocapitalize: "off", spellcheck: "false" }) : null,
+      field("Speed up/down to (gradual)", "to", { type: "number", inputmode: "decimal", placeholder: "none" })),
+    j > 0 ? partCountIn(s, j) : null,
     h("div", { class: "row" },
       h("button", { class: "danger", onclick: () => deletePart(j) }, "Delete part"),
       h("button", { onclick: () => { panel = -1; render(); } }, "Done")))];
 }
 
-// A steady song in Edit: bpm, beats, accent
-function steadyCard(s) {
-  const num = (label, k, min, max, whole) => h("label", {}, label, h("input", { type: "number", inputmode: whole ? "numeric" : "decimal", value: s[k],
-    onchange: (e) => {
-      const v = Number(e.target.value);
-      if (!e.target.value.trim() || !(v >= min && v <= max) || (whole && !Number.isInteger(v))) { toast(`${label}: a ${whole ? "whole " : ""}number from ${min} to ${max}`); e.target.value = s[k]; return; }
-      s[k] = v; render();
-    } }));
-  return h("div", { class: "card" },
-    h("div", { class: "two" }, num("bpm", "bpm", 20, 600), num("Beats per bar", "beats", 1, 32, true)),
-    h("label", { class: "check" }, h("input", { type: "checkbox", checked: s.accent === false, onchange: (e) => { if (e.target.checked) s.accent = false; else delete s.accent; render(); } }), "No accent"),
-    h("p", { class: "small" }, "Every click sounds the same, count-in too. Beats per bar still sets the count-in length."));
+// A part's count-in over the part before (beta): bars × beats with − and +, no keyboard.
+// Bars set in a file that differ (like "3 4") show as they are, until − or + changes them.
+function partCountIn(s, j) {
+  const p = s.parts[j], own = bars(s).find((b) => b.part === j).beats;
+  const c = countInParts(p.countIn, own, 0);
+  const set = (n, beats) => {
+    if (n) p.countIn = Array(n).fill(beats).join(" "); else delete p.countIn;
+    s.parts[j] = tidy(p); barsKey = ""; render();
+  };
+  const step = (label, val, down, up) => h("span", { class: "step" },
+    h("button", { "aria-label": `Fewer ${label}`, onclick: down }, "−"), h("span", {}, val), h("button", { "aria-label": `More ${label}`, onclick: up }, "+"));
+  return h("label", {}, "Count-in over the part before ", h("span", { class: "beta" }, "beta"),
+    h("div", { class: "cistep" },
+      step("bars", c.n, () => set(Math.max(0, c.n - 1), c.beats), () => set(Math.min(8, c.n + 1), c.beats)), "bars ×",
+      step("beats", c.beats, () => set(c.n || 1, Math.max(1, c.beats - 1)), () => set(c.n || 1, Math.min(32, c.beats + 1))), "beats",
+      c.mixed ? h("span", { class: "small" }, `now ${p.countIn}`) : null));
+}
+// A count-in as bars × beats: {n, beats, mixed}. none: what "no count-in set" means.
+function countInParts(v, beats, none) {
+  if (v === undefined) v = none;
+  if (typeof v === "number") return { n: v, beats, mixed: false };
+  const list = parseBars(v);
+  return { n: list.length, beats: list[0].beats, mixed: list.some((b) => b.beats !== list[0].beats || b.rest) };
 }
 
-function choose(from, to) {
+// A steady song: bpm, beats and accent. The same tiles outside Edit and in Edit, where − and +
+// show (hold to go on) and a tap on the number types it.
+function steadyCard(s, edit) {
+  const tile = (label, k, min, max, whole) => {
+    const val = edit
+      ? h("input", { inputmode: whole ? "numeric" : "decimal", value: s[k], autocomplete: "off", "aria-label": label,
+        onchange: (e) => {
+          const v = Number(e.target.value);
+          if (!e.target.value.trim() || !(v >= min && v <= max) || (whole && !Number.isInteger(v))) { toast(`${label}: a ${whole ? "whole " : ""}number from ${min} to ${max}`); e.target.value = s[k]; return; }
+          s[k] = v; render();
+        } })
+      : h("b", {}, s[k]);
+    const bump = (by) => { s[k] = Math.min(max, Math.max(min, Math.round(s[k]) + by)); if (edit) val.value = s[k]; };
+    const step = (by) => { const b = h("button", { "aria-label": `${by < 0 ? "Less" : "More"} ${label}` }, by < 0 ? "−" : "+"); onRepeat(b, () => bump(by)); return b; };
+    return h("div", { class: "tile" }, h("div", { class: "v" }, step(-1), val, step(1)), h("small", {}, label));
+  };
+  return [
+    h("div", { class: "steady" }, tile("bpm", "bpm", 20, 600), tile("beats per bar", "beats", 1, 32, true)),
+    h("div", { class: "acc" }, h("span", {}, "Accent on beat 1"),
+      edit ? h("input", { type: "checkbox", class: "sw", "aria-label": "Accent on beat 1", checked: s.accent !== false, onchange: (e) => { if (e.target.checked) delete s.accent; else s.accent = false; render(); } })
+        : h("span", { class: "val" }, s.accent === false ? "Off" : "On")),
+    edit ? h("p", { class: "small" }, "Off: every click sounds the same, count-in too. Beats per bar still sets the count-in length.") : null,
+  ].filter(Boolean);
+}
+// − and +: one step on touch, then more while the finger stays. The screen is made again on lift.
+function onRepeat(el, step) {
+  let timer = null;
+  const end = () => { if (timer === null) return; clearTimeout(timer); clearInterval(timer); timer = null; render(); };
+  el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.preventDefault();
+    step();
+    timer = setTimeout(() => { timer = setInterval(step, 70); }, 400);
+  });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, end);
+}
+
+// Song tab: a tap on a bar (first = last) or a section name (its first and last bar).
+// Tap: Start plays from there (orange). Tap the orange one again: a loop starts there (blue),
+// and the next tap is its last bar (a section name loops at once). With a loop, a tap ends it.
+function choose(first, last, section = false) {
   if (player.playing) return;
   const p = picked();
-  if (p.loopTo === null) p.from = from;
-  else if (to !== from) { p.from = from; p.loopTo = to; p.waiting = false; }        // a section
-  else if (p.waiting) { p.loopTo = Math.max(p.from, from); p.from = Math.min(p.from, from); p.waiting = false; }
-  else { p.from = p.loopTo = from; p.waiting = true; }
+  if (p.loopTo !== null) { p.loopTo = null; p.from = first; }
+  else if (p.waiting) { p.loopTo = Math.max(p.from, last); p.from = Math.min(p.from, first); p.waiting = false; }
+  else if (p.from === first) { if (section) p.loopTo = last; else p.waiting = true; }
+  else p.from = first;
   render();
 }
 
@@ -611,21 +709,20 @@ function autoScroll() {
     scrollToShow($("list").querySelector("li.on"), false);
   }
 }
-$("loop").onchange = (e) => {
-  const p = picked();
-  if (e.target.checked) p.loopTo = p.from;      // a loop of the start bar, until you tap the first and the last bar
-  else { p.loopTo = null; p.waiting = false; }
-  render();
-};
 
 // Follower: show the leader's song; the leader starts and stops it.
 function renderFollower() {
   const s = leaderSong;
   document.body.classList.toggle("practice", settings.mode === "practice");
   document.body.classList.toggle("playing", player.playing);
-  document.body.classList.remove("songview", "editing");
-  for (const b of document.querySelectorAll(".modes button")) b.classList.toggle("on", b.dataset.mode === settings.mode);
-  $("now").hidden = false;
+  document.body.classList.remove("songview", "editing", "listedit", "anyedit");
+  $("now").hidden = false; $("prow").hidden = false;
+  // the play row shows the leader's song; only the leader starts and stops it
+  $("pIc").textContent = player.playing ? "■" : "";
+  $("pName").textContent = s ? s.name : "Waiting for the leader";
+  $("pInfo").replaceChildren();
+  $("pPlay").classList.toggle("stop", player.playing);
+  $("pPlay").classList.toggle("follow", !player.playing);
   $("info").className = "";
   $("vol").value = settings.volume;
   $("pos").textContent = "Following the leader";
@@ -661,6 +758,18 @@ function sectionName(s, part) {
   return "";
 }
 
+// Practice, while a song plays: the play button flashes on each click (more on beat 1, blue in a
+// count-in), and ‹ (no use while playing) shows the beat: 1 2 3 4, or a dot for a song with no accent.
+let flashClick = null, flashAt = 0;
+function beatFlash(c, plain) {
+  flashClick = c; flashAt = performance.now();
+  const accent = c.accent && !c.countIn, pp = $("pPlay").classList;
+  pp.add("flash"); pp.toggle("accent", accent); pp.toggle("countin", !!c.countIn);
+  if (following()) return;
+  $("pPrev").className = "pn leader-only beat" + (accent ? " accent" : "") + (c.countIn ? " countin" : "");
+  $("pPrev").textContent = plain ? "•" : c.beat + 1;
+}
+
 let nowBar = 0;   // the bar framed in the song view
 function frame() {
   if (player.playing) {
@@ -679,7 +788,9 @@ function frame() {
         $("info").append(to);
       }
       drawDots(c, plain);
+      if (c !== flashClick) beatFlash(c, plain);
     }
+    if (flashClick && performance.now() - flashAt > 110) $("pPlay").classList.remove("flash");
     if (c && view && !c.countIn && sectionOf[c.bar] !== shownSection) {
       shownSection = sectionOf[c.bar];
       scrollToShow(sectionHeads[shownSection], true, true);
@@ -708,6 +819,10 @@ document.addEventListener("visibilitychange", () => {
 
 async function play() {
   try { await player.init(); } catch (e) { toast("Could not start audio: " + e.message); return; }
+  // Start leaves Edit
+  document.activeElement.blur();
+  if (view === "edit") { view = "play"; sel = 0; panel = -1; renaming = -1; }
+  listEdit = null;
   const s = song();
   // on stage a song always plays whole; in practice from the bar or the loop picked in the song view
   const p = onStage() ? { from: 1, loopTo: null } : picked();
@@ -755,6 +870,7 @@ function onHold(el, action) {
 
 // While the sound is off, Start waits for the lift: only a full tap turns the sound on.
 onDown($("play"), () => (player.playing ? stop() : play()), () => player.playing || player.running);
+onDown($("pPlay"), () => { if (!following()) player.playing ? stop() : play(); }, () => player.playing || player.running);
 // The line under the top bar opens the Band screen: the link details, and the QR codes with no internet.
 $("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
@@ -773,11 +889,19 @@ player.onState = () => { log(`sound ${player.ctx.state}`); render(); };
 player.log = log;
 onDown($("prev"), () => { current--; saveAll(); render(); });
 onDown($("next"), () => { current++; saveAll(); render(); });
+// ‹ › in Practice: the next song, on either tab and in Edit. While a song plays, ‹ shows the beat.
+const stepSong = (by) => {
+  if (player.playing || !songs()[current + by]) return;
+  document.activeElement.blur();
+  current += by; sel = 0; panel = -1; renaming = -1; saveAll(); render();
+};
+onDown($("pPrev"), () => stepSong(-1));
+onDown($("pNext"), () => stepSong(1));
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
 player.setVolume(settings.volume / 100);
 // Band mode is for practice only: on stage the click comes from the PA. Stage turns it off.
 const setMode = (mode) => { settings.mode = mode; saveAll(); if (mode === "stage" && band.role) leaveBand(); render(); };
-for (const b of document.querySelectorAll(".modes button")) onDown(b, () => setMode(b.dataset.mode));
+$("toStage").onclick = () => { $("settings").close(); setMode("stage"); };
 onHold($("toPractice"), () => setMode("practice"));
 
 // ---- set list files
@@ -903,7 +1027,6 @@ const idOf = (s) => songIds.get(s) ?? (songIds.set(s, ++lastSongId), lastSongId)
 function renderListEdit() {
   const ticked = songs().filter((s) => listEdit.has(s));
   for (const s of listEdit) if (!ticked.includes(s)) listEdit.delete(s);
-  $("listEditTitle").textContent = `Edit: ${setlist().title}`;
   $("copySongs").textContent = `⧉ Copy to…${ticked.length ? ` (${ticked.length})` : ""}`;
   $("delSongs").textContent = `🗑 Delete${ticked.length ? ` (${ticked.length})` : ""}`;
   $("copySongs").disabled = $("delSongs").disabled = !ticked.length;
@@ -924,8 +1047,6 @@ function renderListEdit() {
     }),
     h("span", { class: "grip", "aria-label": "Drag to move" }, "☰"))));
 }
-$("listEditBtn").onclick = () => { if (!player.playing && songs().length) { listEdit = new Set(); $("scroller").scrollTop = 0; render(); } };
-$("listDone").onclick = () => { document.activeElement.blur(); listEdit = null; render(); };
 // After songs move or go, the song that was current stays current (or the one in its place).
 function keepCurrent(cur) {
   const at = songs().indexOf(cur);
@@ -1011,6 +1132,7 @@ document.addEventListener("pointercancel", () => endSongDrag(false));
 async function openSettings() {
   $("vol").value = settings.volume;
   $("bandCode").value = settings.bandCode;
+  $("bandOn").checked = !!band.role;
   renderRole();
   $("settings").showModal();
   document.activeElement.blur();   // open with nothing selected
@@ -1120,8 +1242,7 @@ function renderBand() {
   const bar = $("bandBar");
   bar.hidden = !band.role;
   document.body.classList.toggle("following", following());
-  $("bandBtn").textContent = band.role === "leader" ? "Band ★" : band.role ? "Band ●" : "Band";
-  $("bandBtn").classList.toggle("on", !!band.role);
+  $("bandOn").checked = !!band.role;
   let text = "", ok = false;
   if (band.role === "leader") {
     const peers = band.openPeers();
@@ -1182,13 +1303,12 @@ function openBand() {
   render();
 }
 
-// The Band button: one tap turns band mode on (and the sound, since it is a tap), the next tap turns it off.
-// The band code and this phone's role are set once in Settings.
+// Settings → Band: on turns band mode on (and the sound, since it is a tap), off turns it off.
+// The band code and this phone's role are set once, below the switch.
 async function toggleBand() {
   if (band.role) return leaveBand();
   if (!settings.bandCode || !settings.bandRole) {
-    openSettings();
-    $("bandSetup").scrollIntoView();
+    $("bandOn").checked = false;
     toast("Set the band code and this phone's role first");
     return;
   }
@@ -1213,13 +1333,13 @@ function leaveBand() {
 function renderRole() {
   for (const b of $("bandRole").children) b.classList.toggle("on", b.dataset.role === settings.bandRole);
 }
-// Joining turns the sound on, so while it is off, Band waits for the lift. Leaving never waits.
-onDown($("bandBtn"), toggleBand, () => !!band.role || player.running);
+// Joining turns the sound on; a tap on the switch is a full tap, so the phone allows it.
+$("bandOn").onchange = toggleBand;
 $("bandClose").onclick = () => { stopScan(); $("band").close(); };
 $("bandCode").onchange = (e) => { settings.bandCode = e.target.value.trim(); saveAll(); };
 for (const b of $("bandRole").children) {
   b.onclick = () => {
-    if (band.role && band.role !== b.dataset.role) leaveBand();   // a new role takes effect on the next Band tap
+    if (band.role && band.role !== b.dataset.role) leaveBand();   // a new role takes effect when Band is turned on again
     settings.bandRole = b.dataset.role; saveAll(); renderRole();
   };
 }
@@ -1254,37 +1374,41 @@ function openSheet(id) {
   document.activeElement.blur();   // open with nothing selected
 }
 
-// Count-in: none, 1 or 2 bars as long as the first bar, or bars typed (tempo map only).
-// None set in the file means 1 bar, so 1 bar leaves the file without "countIn".
+// Count-in: bars × beats, with − and +, no keyboard. None set in the file means 1 bar as long as
+// the first bar. 0–2 bars as long as the first bar stay a number in the file (they follow that bar);
+// other counts or beats (tempo map only) are written as bars, like "4 4 4". Bars set in a file
+// that differ (like "3 4") show as they are, until − or + changes them.
+const firstBeats = (s) => (isSteady(s) ? s.beats : bars(s)[0].beats);
 function countInText(s) {
-  const v = s.countIn ?? 1;
-  return typeof v === "string" ? `Bars ${v}` : ["None", "1 bar", "2 bars"][v];
+  const c = countInParts(s.countIn, firstBeats(s), 1);
+  return c.mixed ? `Bars ${s.countIn}` : c.n === 0 ? "None" : `${c.n} × ${c.beats} beats`;
 }
 function renderCountIn() {
-  const s = song(), v = s.countIn ?? 1, typed = typeof v === "string";
-  for (const b of $("ciSeg").children) {
-    b.classList.toggle("on", b.dataset.ci === (typed ? "bars" : String(v)));
-    b.hidden = b.dataset.ci === "bars" && isSteady(s);
-  }
-  $("ciBarsRow").hidden = !typed;
-  if (typed) $("ciBars").value = v;
+  const s = song(), c = countInParts(s.countIn, firstBeats(s), 1);
+  $("ciBarsVal").textContent = c.n;
+  $("ciBeatsVal").textContent = c.beats;
+  $("ciBeatsRow").hidden = isSteady(s);   // a steady song counts in its own beats
+  $("ciBarsDown").disabled = c.n === 0;
+  $("ciBarsUp").disabled = c.n >= (isSteady(s) ? 2 : 8);
+  $("ciBeatsDown").disabled = c.beats <= 1;
+  $("ciBeatsUp").disabled = c.beats >= 32;
+  $("ciSays").textContent = c.mixed ? `Now: bars ${s.countIn}, set in a file. − or + makes them all the same.`
+    : c.n === 0 ? "No count-in." : `Plays ${Array(c.n).fill(c.beats).join(" + ")} clicks.`;
   $("jumpRow").hidden = isSteady(s);
   $("jumpCountIns").checked = settings.jumpCountIns;
 }
-for (const b of $("ciSeg").children) {
-  b.onclick = () => {
-    const s = song();
-    if (b.dataset.ci === "bars") { if (typeof s.countIn !== "string") s.countIn = String(bars(s)[0].beats); }
-    else if (b.dataset.ci === "1") delete s.countIn;
-    else s.countIn = Number(b.dataset.ci);
-    renderCountIn(); render();
-  };
-}
-$("ciBars").onchange = (e) => {
-  const v = e.target.value.trim();
-  try { parseBars(v); song().countIn = v; } catch (err) { toast(`Count-in: ${err.message}`); }
+function setCountIn(n, beats) {
+  const s = song();
+  if (n === 1 && beats === firstBeats(s)) delete s.countIn;
+  else if (n <= 2 && beats === firstBeats(s)) s.countIn = n;
+  else s.countIn = Array(n).fill(beats).join(" ");
   renderCountIn(); render();
-};
+}
+const ciNow = () => countInParts(song().countIn, firstBeats(song()), 1);
+$("ciBarsDown").onclick = () => { const c = ciNow(); setCountIn(Math.max(0, c.n - 1), c.beats); };
+$("ciBarsUp").onclick = () => { const c = ciNow(); setCountIn(c.n + 1, c.beats); };
+$("ciBeatsDown").onclick = () => { const c = ciNow(); setCountIn(c.n || 1, Math.max(1, c.beats - 1)); };
+$("ciBeatsUp").onclick = () => { const c = ciNow(); setCountIn(c.n || 1, Math.min(32, c.beats + 1)); };
 $("jumpCountIns").onchange = (e) => { settings.jumpCountIns = e.target.checked; saveAll(); render(); };
 $("ciDone").onclick = () => $("ciSheet").close();
 
@@ -1320,11 +1444,14 @@ $("songDelete").onclick = () => {
 };
 $("songDone").onclick = () => $("songSheet").close();
 
-// + Add song: a steady song after the current one, opened in Edit with its Song sheet
+// List tab, Edit → + Song: a steady song after the current one, opened in the Song tab's Edit with its Song sheet
 $("add").onclick = () => {
+  if (player.playing) return;
+  document.activeElement.blur();
   if (!lists.length) { lists.push({ title: "Set list", songs: [] }); listAt = 0; }
   songs().splice(current + 1, 0, { name: "New song", bpm: 120, beats: 4 });
   if (songs().length > 1) current++;
+  listEdit = null;
   saveAll();
   openSong(); view = "edit"; render();
   openSheet("songSheet");

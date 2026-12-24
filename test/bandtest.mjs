@@ -43,33 +43,37 @@ try {
   const click = (t, id) => t.eval(`document.getElementById(${JSON.stringify(id)}).click(); true`);
   const shown = (t, id) => t.eval(`!document.getElementById(${JSON.stringify(id)}).hidden`);
   const playing = (t) => t.eval(`document.body.classList.contains("playing")`);
-  const bandOn = (t) => t.eval(`document.getElementById("bandBtn").classList.contains("on")`);
+  // Settings → Band: the switch
+  const bandOn = (t) => t.eval(`document.getElementById("bandOn").checked`);
+  // waits for the page to load, since the switch works only once app.js runs
+  const bandTap = async (t) => { await until(() => t.eval(`document.readyState === "complete"`)); return t.eval(`document.getElementById("bandOn").click(); true`); };
 
-  // ---- 1. one tap on Band each: link through the relay, by band code
-  await click(A, "bandBtn"); await click(B, "bandBtn");
+  // ---- 1. Band on (Settings) on each phone: link through the relay, by band code
+  await bandTap(A); await bandTap(B);
   const linked = await until(async () => (await bar(A)).includes("1 phone linked") && (await bar(B)).includes("in sync ±") && !(await bar(B)).includes("…"), 20000);
   check(!!linked, "one tap on Band links", `leader "${await bar(A)}" · follower "${await bar(B)}"`);
-  check((await bandOn(A)) && (await bandOn(B)) && (await A.eval(`document.getElementById("bandBtn").textContent`)) === "Band ★", "Band button shows band mode on");
+  check((await bandOn(A)) && (await bandOn(B)), "the Band switch shows band mode on");
   check((await B.eval(`document.getElementById("title").textContent`)) === (await A.eval(`document.getElementById("title").textContent`)), "follower shows the leader's song", await B.eval(`document.getElementById("title").textContent`));
-  check(await B.eval(`getComputedStyle(document.getElementById("play")).display === "none"`), "follower has no Start button");
+  check((await B.eval(`document.getElementById("pName").textContent`)) === (await A.eval(`document.getElementById("pName").textContent`)), "the follower's play row shows the leader's song");
+  check(await B.eval(`getComputedStyle(document.getElementById("play")).display === "none" && getComputedStyle(document.getElementById("pPrev")).display === "none" && document.getElementById("pPlay").classList.contains("follow")`), "follower has no Start, ‹ or ›");
   await click(A, "bandBar"); await click(B, "bandBar");
   await sleep(300);
   check((await A.eval(`document.getElementById("band").open`)) && !(await shown(A, "qr")) && !(await shown(A, "scan")) && !(await shown(B, "qr")) && !(await shown(B, "scan")), "the line opens the Band screen; with internet no QR code or Scan button");
   await click(A, "bandClose"); await click(B, "bandClose");
 
   // ---- 2. start and stop
-  await click(A, "play");
+  await click(A, "pPlay");
   await sleep(1500);
   check(await playing(B), "follower plays after leader Start", await B.eval(`document.getElementById("info").textContent`));
-  await click(A, "play");
+  await click(A, "pPlay");
   await sleep(600);
   check(!(await playing(B)), "follower stops after leader Stop");
-  await click(A, "next");
+  await click(A, "pNext");
   await sleep(600);
   check((await B.eval(`document.getElementById("title").textContent`)) === (await A.eval(`document.getElementById("title").textContent`)), "follower follows Next", await B.eval(`document.getElementById("title").textContent`));
 
   // ---- 2b. the phone turns the follower's sound off: the line says so, and a tap turns it on
-  await click(A, "play"); await sleep(800);
+  await click(A, "pPlay"); await sleep(800);
   await B.eval(`(async () => { for (const c of window.__ctxs || []) await c.suspend(); return true; })()`);
   await sleep(400);
   const offText = await bar(B);
@@ -77,41 +81,41 @@ try {
   await B.eval(`document.body.click(); true`);
   const backOn = await until(async () => !(await bar(B)).includes("Sound is off"), 5000);
   check(!!backOn, "a tap turns the sound back on", await bar(B));
-  await click(A, "play"); await sleep(400);
+  await click(A, "pPlay"); await sleep(400);
 
   // ---- 3. the app opens again during a song: band mode is off; one tap on Band and it clicks along
-  await click(A, "play");
+  await click(A, "pPlay");
   await sleep(800);
   await B.go(URL_);
   await sleep(1000);
   check((await bar(B)) === "(hidden)" && !(await bandOn(B)), "reopened app starts with band mode off", await bar(B));
-  await click(B, "bandBtn");
+  await bandTap(B);
   const joined = await until(async () => playing(B), 20000);
   check(!!joined, "Band tap during a song: follower plays mid-song", `follower "${await bar(B)}"`);
-  await click(A, "play");
+  await click(A, "pPlay");
   const logB = await B.eval(`JSON.parse(localStorage.getItem("sc.log"))`);
   const has = (re) => logB.some((l) => re.test(l));
   check(has(/linked to the leader/) && has(/route \S+ → \S+/) && has(/start "/), "follower log has link, route and start", logB.filter((l) => /route|start|clock/.test(l)).slice(-4).join(" / "));
 
   // ---- 3b. a second tap on Band turns band mode off
-  await click(B, "bandBtn");
+  await bandTap(B);
   await sleep(500);
   check((await bar(B)) === "(hidden)" && !(await bandOn(B)) && !(await B.eval(`document.body.classList.contains("following")`)), "second Band tap turns band mode off", await bar(B));
 
   // ---- 3c. Stage turns band mode off
-  await click(B, "bandBtn");
+  await bandTap(B);
   await until(async () => (await bar(B)).includes("in sync ±"), 20000);
-  await B.eval(`document.querySelector('.modes [data-mode="stage"]').click(); true`);
+  await click(B, "toStage");
   await sleep(500);
   check((await bar(B)) === "(hidden)" && !(await bandOn(B)), "Stage turns band mode off", await bar(B));
-  await B.eval(`document.querySelector('.modes [data-mode="practice"]').click(); true`);
+  await B.eval(`document.getElementById("toPractice").dispatchEvent(new PointerEvent("pointerdown")); true`); await sleep(1200);
 
-  // ---- 3d. no role set yet: Band opens Settings
+  // ---- 3d. no role set yet: Band stays off and says why
   await B.eval(settings(code, "") + `; true`);
   await B.go(URL_);
-  await click(B, "bandBtn");
+  await bandTap(B);
   await sleep(300);
-  check((await B.eval(`document.getElementById("settings").open`)) && !(await bandOn(B)), "Band with no role opens Settings");
+  check(!(await bandOn(B)) && (await B.eval(`document.getElementById("toast").textContent`)).includes("role"), "Band with no role stays off and asks for the role");
   await B.eval(`document.querySelector('#bandRole [data-role="follower"]').click(); true`);
   check((await B.eval(`JSON.parse(localStorage.getItem("sc.settings")).bandRole`)) === "follower", "the role is saved from Settings");
   await click(B, "settingsClose");
@@ -119,7 +123,7 @@ try {
   // ---- 3e. no internet: after 6 s the line says to scan codes, and the Band screen shows the QR code
   await cdp.send("Network.enable", {}, B.sessionId);
   await cdp.send("Network.emulateNetworkConditions", { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }, B.sessionId);
-  await click(B, "bandBtn");
+  await bandTap(B);
   await sleep(3000);
   const early = await bar(B);
   const cut = await until(async () => (await bar(B)).includes("no internet"), 10000);
@@ -131,7 +135,7 @@ try {
   const back = await until(async () => (await bar(B)).includes("in sync ±"), 25000);
   check(!!back && !(await shown(B, "qr")), "internet back: links by itself, QR code gone", await bar(B));
   await click(B, "bandClose");
-  await click(B, "bandBtn"); await click(A, "bandBtn");
+  await bandTap(B); await bandTap(A);
 
   // ---- 4. timing: the same click lands at the same moment on both tabs
   const imp = `const { Band } = await import("/band.js"); const { Player } = await import("/player.js");`;
