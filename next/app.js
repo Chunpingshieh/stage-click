@@ -764,7 +764,7 @@ let flashClick = null, flashAt = 0;
 function beatFlash(c, plain) {
   flashClick = c; flashAt = performance.now();
   const accent = c.accent && !c.countIn, pp = $("pPlay").classList;
-  pp.add("flash"); pp.toggle("accent", accent); pp.toggle("countin", !!c.countIn);
+  pp.add("flash"); pp.toggle("accent", accent);
   if (following()) return;
   $("pPrev").className = "pn leader-only beat" + (accent ? " accent" : "") + (c.countIn ? " countin" : "");
   $("pPrev").textContent = plain ? "•" : c.beat + 1;

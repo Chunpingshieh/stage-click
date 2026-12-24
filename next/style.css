@@ -67,9 +67,8 @@ body.practice.anyedit #scroller { padding-bottom: 12px; }
 #prow .pn.beat.countin { color: #6cb4ff; }
 #pPlay { position: relative; flex: 1; min-width: 0; padding: 0 8px; border-radius: 14px; background: var(--go); border-color: var(--go); }
 #pPlay.stop { background: var(--stop); border-color: var(--stop); }
-#pPlay.flash { filter: brightness(1.35); }
-#pPlay.flash.accent { filter: brightness(1.7); }
-#pPlay.flash.countin { background: #2f6fb5; border-color: #2f6fb5; }
+#pPlay.flash { background: #2f6fb5; border-color: #2f6fb5; }
+#pPlay.flash.accent { background: #4a8fdc; border-color: #4a8fdc; }
 #pPlay.follow { background: var(--panel); border-color: var(--line); }
 #pPlay .l1 { display: block; font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pIc { display: inline-block; width: 1.3em; text-align: center; }
