@@ -27,6 +27,13 @@ button.wide { display: block; width: 100%; margin: 8px 0; }
 button.primary { background: var(--go); border-color: var(--go); }
 button.danger { color: #ff7b6b; }
 
+/* Pressed look: a light layer on anything you tap, on at once when the finger lands, fading after the lift.
+   A layer (not a color) so green, red and tag buttons stay their color. No fade in edit, so drag marks show at once. */
+:is(button:not(:disabled), body:not(.playing) #list li:not(.edit), ol.pick li, #bars h3, .tapme, #bandBar):active {
+  box-shadow: inset 0 0 0 100vmax rgba(255, 255, 255, 0.14); transition: none;
+}
+body:not(.anyedit) :is(button, #list li, ol.pick li, #bars h3, .tapme, #bandBar) { transition: box-shadow 0.25s; }
+
 header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
 .seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
 .seg button { flex: 1; border: 0; background: none; min-height: 40px; }
