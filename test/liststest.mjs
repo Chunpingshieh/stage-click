@@ -41,12 +41,13 @@ try {
 
   // ---- 1. the old set list becomes the first list
   check(JSON.stringify((await lists()).map((l) => l.title)) === '["Gig"]' && (await names(0)) === "A B C D", "the old set list is the first list", JSON.stringify(await lists()));
-  check((await text("listName")) === "Gig" && (await text("title")) === "B", "the list bar shows its name; the current song stays");
+  check((await text("listName")) === "Gig" && (await text("pName")) === "B", "the list has its name; the current song stays");
 
-  // ---- 2. Edit: rename a song
-  await click("listEditBtn");
-  check(await js(`document.body.classList.contains("listedit") && getComputedStyle(document.getElementById("now")).display === "none"`), "Edit hides the song and Start");
-  check((await text("listEditTitle")) === "Edit: Gig" && (await js(`document.getElementById("copySongs").disabled && document.getElementById("delSongs").disabled`)), "Copy and Delete wait for ticked songs");
+  // ---- 2. List tab, ✎: rename a song
+  check(await js(`document.getElementById("listBtn").offsetParent === null && document.getElementById("add").offsetParent === null`), "out of Edit, no list name or + Song: only the songs");
+  await click("fab");
+  check(await js(`document.body.classList.contains("listedit") && document.getElementById("pPlay").offsetParent !== null && document.getElementById("listBtn").offsetParent !== null && document.getElementById("add").offsetParent !== null`), "✎: the list name and + Song on top, the play row stays");
+  check(await js(`document.getElementById("copySongs").disabled && document.getElementById("delSongs").disabled && document.getElementById("editDone").offsetParent !== null`), "Copy and Delete wait for ticked songs; ✓ Done at the bottom");
   await js(`{ const i = document.querySelectorAll("#list li input")[2]; i.value = "  C new  "; i.dispatchEvent(new Event("change")); } true`);
   check((await names(0)) === "A B C new D", "a name typed is saved at once", await names(0));
   await js(`{ const i = document.querySelectorAll("#list li input")[0]; i.value = " "; i.dispatchEvent(new Event("change")); } true`);
@@ -87,10 +88,11 @@ try {
   await js(`window.answer = true; true`); await click("delSongs");
   check((await names(0)) === "C new D", "Delete takes the ticked songs out", await names(0));
   check((await names(1)) === "A C new", "a copy is its own song: the other list keeps it", await names(1));
-  await click("listDone");
-  check(!(await js(`document.body.classList.contains("listedit")`)) && (await text("title")) === "C new", "Done goes back; the current song went, the next one that stays is current", await text("title"));
+  await click("editDone");
+  check(!(await js(`document.body.classList.contains("listedit")`)) && (await text("pName")) === "C new", "Done goes back; the current song went, the next one that stays is current", await text("pName"));
 
-  // ---- 6. the Lists sheet: switch, new, copy, rename, delete; a tap outside closes it
+  // ---- 6. the Lists sheet (List tab, ✎, the list name): switch, new, copy, rename, delete; a tap outside closes it
+  await click("fab");
   await click("listBtn");
   check((await isOpen("listsSheet")) && (await js(`[...document.querySelectorAll("#lists li")].map((li) => li.className + ":" + li.querySelector(".name").textContent + ":" + li.querySelector(".meta").textContent).join(" | ")`)) === "on:Gig:2 songs | :Practice:2 songs", "Lists shows each list, the picked one in orange");
   await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 200, y: 40, button: "left", clickCount: 1 }, T.sessionId);
@@ -98,7 +100,7 @@ try {
   check(!(await isOpen("listsSheet")), "a tap outside the sheet closes it");
   await click("listBtn");
   await js(`document.querySelectorAll("#lists li")[1].click(); true`);
-  check(!(await isOpen("listsSheet")) && (await text("listName")) === "Practice" && (await text("title")) === "A" && (await text("pos")) === "1 / 2", "tap a list: it plays from its first song");
+  check(!(await isOpen("listsSheet")) && (await text("listName")) === "Practice" && (await text("pName")) === "A" && (await text("pos")) === "1 / 2", "tap a list: it plays from its first song");
   await click("listBtn");
   const menu = (i) => js(`document.querySelectorAll("#lists li .more")[${i}].click(); true`);
   await menu(0);
@@ -111,7 +113,7 @@ try {
   await js(`window.answer = true; true`); await click("deleteList");
   check(JSON.stringify((await lists()).map((l) => l.title)) === '["Gig","Practice"]' && (await text("listName")) === "Practice", "Delete list; the picked list stays");
   await js(`window.answer = "Empty"; true`); await click("newList");
-  check((await text("listName")) === "Empty" && !(await js(`document.getElementById("noSongs").hidden`)) && (await js(`document.getElementById("listEditBtn").disabled`)), "+ New list: an empty list, picked, nothing to edit");
+  check((await text("listName")) === "Empty" && !(await js(`document.getElementById("noSongs").hidden`)) && (await js(`document.getElementById("prow").hidden && document.getElementById("add").offsetParent !== null`)), "+ New list: an empty list, picked, with + Song to fill it");
 
   // ---- 7. files: share one list, back up all, open both
   await click("listBtn"); await menu(0);
@@ -125,7 +127,7 @@ try {
   await js(`document.getElementById("listsSheet").close(); true`);
   await openFile("Band songs.json", { songs: [{ name: "X", bpm: 90, beats: 3 }] });
   await sleep(200);
-  check((await lists()).length === 4 && (await text("listName")) === "Band songs" && (await text("title")) === "X", "Open file: a list with no title is named after the file, and picked");
+  check((await lists()).length === 4 && (await text("listName")) === "Band songs" && (await text("pName")) === "X", "Open file: a list with no title is named after the file, and picked");
   await js(`window.answer = true; true`);
   await openFile("backup.json", { lists: [{ title: "Gig", songs: [{ name: "Y", bpm: 80, beats: 4 }] }, { title: "Other", songs: [{ name: "Z", bpm: 80, beats: 4 }] }] });
   await sleep(200);
@@ -135,7 +137,7 @@ try {
   check((await text("toast")).startsWith("This file can't be used.\nList 1: ") && (await lists()).length === 5, "a wrong file says what is wrong, and changes nothing", await text("toast"));
 
   // ---- 8. Stage plays the picked list
-  await js(`document.querySelector('.modes [data-mode="stage"]').click(); true`);
+  await click("toStage");
   check((await text("title")) === "Z" && (await text("next1")) === "Last song", "Stage plays the picked list", await text("title"));
 
   check((await js(`JSON.parse(localStorage.getItem("sc.log") || "[]").filter((l) => l.includes("error")).join(" / ")`)) === "", "no errors in the log");

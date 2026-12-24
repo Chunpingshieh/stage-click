@@ -28,11 +28,10 @@ button.primary { background: var(--go); border-color: var(--go); }
 button.danger { color: #ff7b6b; }
 
 header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
-.modes, .seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
-.modes button, .seg button { flex: 1; border: 0; background: none; min-height: 40px; }
-.modes button.on, .seg button.on { background: #3a3a3a; }
-#settingsBtn { width: 48px; font-size: 22px; padding: 0; }
-#bandBtn { padding: 0 12px; }
+.seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
+.seg button { flex: 1; border: 0; background: none; min-height: 40px; }
+.seg button.on { background: #3a3a3a; }
+#settingsBtn { width: 48px; font-size: 22px; padding: 0; margin-left: auto; }
 
 #now { text-align: center; padding: 8px 0 4px; }
 #pos { display: block; color: var(--dim); }
@@ -54,44 +53,52 @@ header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
 .row button { flex: 1; }
 #now .row button { padding: 12px 4px; white-space: nowrap; }
 
-/* Practice: the song part stays at the top, compact; only #scroller (the list, or the bars) scrolls. */
+/* Practice: the top bar, the play row and the tools stay; only #scroller (the list, or the bars) scrolls. */
 body.practice { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
 body.practice main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-body.practice #scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
-body.practice #now { text-align: left; padding: 2px 0 6px; border-bottom: 1px solid var(--line); }
-body.practice #head { display: flex; align-items: baseline; gap: 10px; }
-body.practice #pos { color: var(--dim); font-size: 15px; flex: none; }
-body.practice #title { font-size: 26px; margin: 0; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.practice #infoRow { display: flex; align-items: center; gap: 10px; min-height: 26px; margin: 0 0 6px; }
-body.practice #info { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15px; }
-body.practice #dots { flex: none; margin: 0; min-height: 0; gap: 5px; flex-wrap: nowrap; }
-body.practice #dots i { width: 14px; height: 14px; }
-body.practice #play { min-height: 76px; font-size: 30px; border-radius: 16px; }
-body.practice #now .row { margin: 8px 0 0; }
-body.practice #list { border-top: 0; }
+body.practice #scroller { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 84px; border-top: 1px solid var(--line); }
+body.practice.anyedit #scroller { padding-bottom: 12px; }
+
+/* ‹ ▶ song › : the icon has its own width and the pick line sits apart, so nothing moves on Start or Stop. */
+#prow { display: flex; gap: 6px; height: 66px; margin: 2px 0 8px; flex: none; }
+#prow .pn { width: 56px; padding: 0; font-size: 28px; color: var(--dim); border-radius: 14px; }
+#prow .pn.beat { color: var(--text); font-weight: 700; }
+#prow .pn.beat.accent { color: var(--accent); }
+#prow .pn.beat.countin { color: #6cb4ff; }
+/* Stopped, and until the first click: gray. Playing: dark orange, bright on each click. Count-in: the same in blue. */
+#pPlay { position: relative; flex: 1; min-width: 0; padding: 0 8px; border-radius: 14px; background: #444; border-color: #444; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+#pPlay.run { background: #6e3d05; border-color: #6e3d05; }
+#pPlay.run.flash { background: #d4820f; border-color: #d4820f; }
+#pPlay.run.countin { background: #1d4a80; border-color: #1d4a80; }
+#pPlay.run.countin.flash { background: #3f8ff0; border-color: #3f8ff0; }
+#pPlay.follow { background: var(--panel); border-color: var(--line); }
+#pPlay .l1 { display: block; font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pIc { display: inline-block; width: 1.3em; text-align: center; }
+#pInfo { position: absolute; left: 0; right: 0; bottom: 4px; font-size: 13px; line-height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pInfo:empty { display: none; }
+#pInfo b { background: rgba(0, 0, 0, 0.28); border-radius: 6px; padding: 0 6px; font-weight: 600; }
+
+/* ✎ at the bottom right, on both tabs. In Edit, the bottom bar has ✓ Done in that corner. */
+#fab { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 3; width: 60px; height: 60px; padding: 0; border-radius: 30px; font-size: 24px; background: #2a2a2a; border-color: #555; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6); }
+body:not(.anyedit) .anyedit-only, body.anyedit #fab { display: none !important; }
+#ebar { display: flex; gap: 8px; flex: none; padding: 8px 0 12px; border-top: 1px solid var(--line); }
+#ebar button { flex: 1; min-width: 0; padding: 12px 4px; white-space: nowrap; }
+#editDone { flex: none !important; width: 104px; background: #5a3d0a; border-color: #8a5d10; color: #ffd27a; font-weight: 600; }
+.hintline { color: var(--dim); font-size: 15px; margin: 10px 2px 0; }
+.hintline.loop { color: #6cb4ff; }
 dialog input[type="range"] { padding: 0; border: 0; background: none; height: 36px; }
 
-/* Song view. Play: pick the bar to start at, or a range of bars to loop. Edit: change the song. */
+/* Song tab. Tap a bar: start there; tap it again: a loop from it. Edit: change the song. */
 body:not(.songview) .song-only, body:not(.editing) .edit-only { display: none !important; }
-body.songview :is(.modes, #bandBtn, #settingsBtn, #now .row, #listbar, #list, #noSongs, #add) { display: none !important; }
-#songBack { padding: 0 14px; }
-#viewSeg button { white-space: nowrap; }
-#viewSeg button.on[data-view="edit"] { background: #5a3d0a; color: #ffd27a; }
-#undo { width: 48px; font-size: 22px; padding: 0; }
-body.practice.editing #play { min-height: 52px; font-size: 22px; }
-#info.pick { color: var(--accent); }
-#info.loop { color: #6cb4ff; }
-#info .countinto { color: #6cb4ff; }
-.switch { display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; margin: 8px 0 0; }
-#loopHint { color: #6cb4ff; font-size: 14px; margin-left: 6px; }
-.switch input { width: 24px; height: 24px; accent-color: #2f6fb5; }
+body.songview #list, body.songview #noSongs { display: none !important; }
+.beta { font-size: 12px; color: #6cb4ff; border: 1px solid #2f6fb5; border-radius: 6px; padding: 0 4px; vertical-align: 1px; }
 #bars h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 6px; font-size: 17px; font-weight: 600; }
 #bars h3 small { color: var(--dim); font-weight: 400; font-size: 15px; }
 #bars h3.on { color: var(--accent); }
+#bars h3.in { color: #6cb4ff; }
 #bars h3 > span:last-child { display: flex; gap: 8px; align-items: baseline; }
 #bars .ci { font-size: 13px; color: #6cb4ff; border: 1px dashed #2f6fb5; border-radius: 6px; padding: 0 5px; font-weight: 400; white-space: nowrap; }
 #bars .ci.off { opacity: 0.45; }
-.beta { font-size: 12px; color: #6cb4ff; border: 1px solid #2f6fb5; border-radius: 6px; padding: 0 4px; vertical-align: 1px; }
 #bars p.note { color: var(--dim); text-align: center; padding: 40px 10px; }
 /* One row per line of music; the beats are big, the bar number (or the tag) small. */
 #bars .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
@@ -111,19 +118,25 @@ body.practice.editing #play { min-height: 52px; font-size: 22px; }
 #bars .grid button.start { background: var(--accent); border-color: var(--accent); color: #111; }
 #bars .grid button.start small:not(.tag) { color: #3a2a00; }
 #bars .grid button.in { background: #20406a; border-color: #2f6fb5; }
+#bars .grid button.wait { background: #2f6fb5; border-color: #6cb4ff; animation: wait 1s infinite alternate; }
+@keyframes wait { to { background: #20406a; } }
 #bars .grid button.now { outline: 3px solid #fff; outline-offset: -1px; }
 
-/* Song view, Edit: the tools stay at the top, so the bars below never move */
-#tools { margin: 8px 0 0; }
-#brush { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+/* Song tab, Edit: the tools stay at the top, one row of one height for every tool, so the bars never move */
+#tools { flex: none; margin: 0 0 4px; }
+#toolSeg button { min-height: 36px; }
+#toolRow { height: 52px; display: flex; align-items: center; }
+#toolRow > * { flex: 1; min-width: 0; }
+#toolHint { color: var(--dim); font-size: 15px; line-height: 1.25; }
+#brush { display: flex; gap: 8px; align-items: center; }
 #brush input { flex: 1; min-width: 0; min-height: 42px; padding: 6px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; -webkit-user-select: text; user-select: text; }
 #brushColors { display: flex; gap: 6px; }
-#brushColors button { width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--tag); }
+#brushColors button { width: 26px; height: 26px; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: var(--tag); }
 #brushColors button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-#chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-#chips:empty { display: none; }
+#chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+#chips:empty { display: none !important; }
 #chips button { min-height: 32px; padding: 0 10px; font-size: 14px; border: 0; border-radius: 8px; background: var(--tag); color: #111; font-weight: 700; }
-#barTools { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 15px; }
+#barTools { display: flex; gap: 6px; align-items: center; font-size: 15px; }
 #barLabel { flex: 1; color: var(--dim); white-space: nowrap; }
 .step { display: flex; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
 .step button { border: 0; background: none; min-height: 42px; width: 34px; padding: 0; }
@@ -138,6 +151,26 @@ body.practice.editing #play { min-height: 52px; font-size: 22px; }
 #bars label.check input { width: 26px; min-height: 26px; height: 26px; margin: 0; accent-color: var(--accent); }
 #bars .two { display: flex; gap: 8px; }
 #bars .two label { flex: 1; }
+#bars .cistep { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--text); }
+#bars .cistep .step button { min-height: 38px; }
+/* A steady song: the same tiles outside Edit and in Edit; in Edit they get − and + */
+.steady { display: flex; gap: 8px; margin: 12px 0 8px; }
+.tile { flex: 1; min-width: 0; text-align: center; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 10px 4px; }
+body.editing .tile, body.editing .acc { border-style: dashed; }
+.tile .v { display: flex; align-items: center; justify-content: space-between; height: 54px; }
+.tile .v b, #bars .tile .v input { flex: 1; min-width: 0; font-size: 40px; font-weight: 600; line-height: 1; text-align: center; }
+#bars .tile .v input { display: block; margin: 0; padding: 0; min-height: 50px; background: none; border: 0; }
+.tile .v button { width: 46px; min-height: 46px; padding: 0; font-size: 24px; touch-action: none; }
+body:not(.editing) .tile .v button { visibility: hidden; }
+.tile small { color: var(--dim); font-size: 14px; }
+.acc { display: flex; align-items: center; justify-content: space-between; min-height: 54px; padding: 0 14px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; }
+body.editing .acc { color: var(--text); }
+.acc .val { color: var(--text); }
+/* A switch only where it can be changed (in Edit and in Settings) */
+input.sw { -webkit-appearance: none; appearance: none; position: relative; flex: none; width: 50px !important; height: 30px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 15px !important; background: #444 !important; cursor: pointer; }
+input.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: left 0.15s; }
+input.sw:checked { background: var(--go) !important; }
+input.sw:checked::after { left: 23px; }
 #bars .panel { background: #2a2110; border: 1px solid #6b4a10; border-radius: 12px; padding: 2px 12px 10px; margin: 0 0 8px; }
 #bars .panel .row { margin: 8px 0 0; }
 #bars .tapme { border-bottom: 1px dashed #777; cursor: pointer; }
@@ -167,18 +200,15 @@ body.editing #bars .grid button { border-style: dashed; }
 body.playing #list li { opacity: 0.5; }
 body.playing #list li.on { opacity: 1; }
 
-/* Practice: the list bar (list name, Edit) above the songs */
-#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+/* List tab, Edit: the list's name (all lists) and + Song above the songs */
+#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0 0; }
 #listBtn { flex: 1; min-width: 0; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #listBtn small { color: var(--dim); font-weight: 400; }
 #noSongs { color: var(--dim); text-align: center; }
 
 /* The list's Edit: rename, drag ☰, tick songs to copy or delete them */
 body:not(.listedit) .listedit-only { display: none !important; }
-body.listedit :is(.modes, #bandBtn, #settingsBtn, #now, #listbar, #noSongs, #add) { display: none !important; }
-#listEditHead { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-#listEditHead b { flex: 1; font-size: 19px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#listEditHint { margin: 0 0 8px; }
+#listEditHint { margin: 8px 0; }
 #list li.edit { align-items: center; padding: 6px 0; gap: 8px; }
 #list li.edit .tick { min-height: 44px; width: 44px; padding: 0; border: 0; background: none; flex: none; }
 #list li.edit .tick::before { content: ""; display: block; margin: auto; width: 24px; height: 24px; border: 2px solid var(--dim); border-radius: 6px; }
@@ -189,7 +219,6 @@ body.listedit :is(.modes, #bandBtn, #settingsBtn, #now, #listbar, #noSongs, #add
 #list li.lift { position: relative; z-index: 2; background: #2a2a2a; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6); }
 #list li.dropabove { box-shadow: 0 -3px 0 var(--accent); }
 #list li.dropbelow { box-shadow: 0 3px 0 var(--accent); }
-#listActs { position: sticky; bottom: 0; margin: 0; padding: 10px 0; background: var(--bg); }
 
 /* Lists and Copy to: a list to pick from, in a sheet */
 ol.pick { list-style: none; margin: 0 0 8px; padding: 0; }
@@ -240,9 +269,8 @@ dialog label.check input { width: 26px; min-height: 26px; height: 26px; margin: 
 }
 
 /* Band */
-#bandBtn.on { background: var(--go); border-color: var(--go); font-weight: 700; }
 #bandSetup { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 4px; }
-#bandSetup h3 { margin: 8px 0 0; }
+.swrow { justify-content: space-between; }
 #bandSetup .seg { background: var(--bg); border: 1px solid var(--line); }
 #bandBar { text-align: center; color: var(--dim); font-size: 15px; padding: 2px 0 6px; }
 #bandBar.ok { color: #6fd39a; }
@@ -259,3 +287,6 @@ body.following .leader-only { display: none !important; }
 dialog.sheet { margin: auto auto 0; width: 100%; max-width: 520px; border-radius: 18px 18px 0 0; padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
 dialog.sheet .seg { margin: 10px 0; background: var(--bg); border: 1px solid var(--line); }
 dialog.sheet .seg button { padding: 0 4px; white-space: nowrap; }
+dialog .stp { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; padding: 4px 4px 4px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; }
+dialog .stp .step span { min-width: 40px; font-size: 20px; font-weight: 600; }
+dialog .stp .step button { width: 48px; font-size: 22px; }
