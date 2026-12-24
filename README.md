@@ -13,7 +13,7 @@ The app has no songs built in. It keeps set lists on the phone, each with its ow
 
 Edits made on the phone stay on that phone until you back them up or share them.
 
-When you come back from another app and the click is silent, tap the screen (or Start) once more. The iPhone can leave the sound off after an app switch; a second tap makes new audio, and a song that plays goes on.
+After you come back from another app or the lock screen, your first tap (on the screen or Start) makes new audio: the iPhone can leave the sound silent while it looks on. A song that plays goes on, with a short gap. If the click is still silent, tap once more.
 
 Every button and row lights up the moment your finger lands on it, so you see the tap even when it acts on the lift.
 

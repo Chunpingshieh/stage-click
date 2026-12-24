@@ -846,6 +846,7 @@ async function play() {
     band.send(lastStart);
     player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended, () => at);
   } else {
+    log(`start "${s.name}" from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""}`);
     player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended);
   }
   keepAwake(true);
@@ -853,7 +854,8 @@ async function play() {
 }
 function stop() {
   player.stop();
-  if (band.role === "leader") { log("stop"); lastStart = null; band.send({ k: "stop" }); }
+  log("stop");
+  if (band.role === "leader") { lastStart = null; band.send({ k: "stop" }); }
   keepAwake(!!band.role);
   render();
 }
@@ -879,10 +881,11 @@ $("bandBar").onclick = () => { if (!soundOff()) openBand(); };
 
 // The phone can turn the sound off by itself (another app, a call, the camera), and a
 // follower gets its Start from the leader, not from a tap. So any tap turns it back on.
+// The first tap after the screen was hidden makes new audio, even when the sound looks on (see Player.wake).
 const soundOff = () => !!band.role && !!player.ctx && !player.running;
 for (const type of ["touchend", "click"]) {
   document.addEventListener(type, () => {
-    if (!player.ctx || player.running) return;
+    if (!player.ctx || (player.running && !player.away)) return;
     log("tap: turn sound on");
     player.init().catch(() => {});
     if (band.role) keepAwake(true);
