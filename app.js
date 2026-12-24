@@ -4,6 +4,8 @@ import { Band } from "./band.js";
 import { drawQR, scanQR, isScanning, stopScan } from "./qr.js";
 
 const $ = (id) => document.getElementById(id);
+// iPhone shows the pressed look (:active in style.css) on a touch only when the page listens for touches.
+document.addEventListener("touchstart", () => {}, { passive: true });
 
 // The button acts the moment the finger lands (a click waits for the lift).
 // The screen may change under the finger, so the tap that comes with the lift is ignored.

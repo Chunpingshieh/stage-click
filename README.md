@@ -15,6 +15,8 @@ Edits made on the phone stay on that phone until you back them up or share them.
 
 When you come back from another app and the click is silent, tap the screen (or Start) once more. The iPhone can leave the sound off after an app switch; a second tap makes new audio, and a song that plays goes on.
 
+Every button and row lights up the moment your finger lands on it, so you see the tap even when it acts on the lift.
+
 ## Modes
 
 - **Stage**: one screen for playing with sticks in hand. It shows the song, a huge Start/Stop button (hit it with a knuckle), Prev/Next, and the next 2 songs. Start and Stop are one tap. Start/Stop, Prev/Next and the top bar buttons act the moment the finger lands, not when it lifts. While a song plays, only Stop works. When a song with a tempo map ends by itself, the next song is selected. Stop keeps the song selected. To go to Practice, hold the small "Practice (hold)" button for 1 s.
