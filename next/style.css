@@ -65,10 +65,12 @@ body.practice.anyedit #scroller { padding-bottom: 12px; }
 #prow .pn.beat { color: var(--text); font-weight: 700; }
 #prow .pn.beat.accent { color: var(--accent); }
 #prow .pn.beat.countin { color: #6cb4ff; }
-#pPlay { position: relative; flex: 1; min-width: 0; padding: 0 8px; border-radius: 14px; background: var(--go); border-color: var(--go); }
-#pPlay.stop { background: var(--stop); border-color: var(--stop); }
-#pPlay.flash { background: #2f6fb5; border-color: #2f6fb5; }
-#pPlay.flash.accent { background: #4a8fdc; border-color: #4a8fdc; }
+/* Stopped, and until the first click: gray. Playing: dark orange, bright on each click. Count-in: the same in blue. */
+#pPlay { position: relative; flex: 1; min-width: 0; padding: 0 8px; border-radius: 14px; background: #444; border-color: #444; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+#pPlay.run { background: #6e3d05; border-color: #6e3d05; }
+#pPlay.run.flash { background: #d4820f; border-color: #d4820f; }
+#pPlay.run.countin { background: #1d4a80; border-color: #1d4a80; }
+#pPlay.run.countin.flash { background: #3f8ff0; border-color: #3f8ff0; }
 #pPlay.follow { background: var(--panel); border-color: var(--line); }
 #pPlay .l1 { display: block; font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #pIc { display: inline-block; width: 1.3em; text-align: center; }

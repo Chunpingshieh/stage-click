@@ -173,7 +173,7 @@ function renderPlayRow() {
   $("pPlay").classList.toggle("stop", player.playing);
   $("pPlay").classList.remove("follow");
   if (!player.playing) {
-    $("pPlay").classList.remove("flash", "accent", "countin");
+    $("pPlay").classList.remove("run", "flash", "countin");
     $("pPrev").className = "pn leader-only"; $("pPrev").textContent = "‹";
   }
   $("pPrev").disabled = !player.playing && current === 0;
@@ -723,6 +723,7 @@ function renderFollower() {
   $("pInfo").replaceChildren();
   $("pPlay").classList.toggle("stop", player.playing);
   $("pPlay").classList.toggle("follow", !player.playing);
+  if (!player.playing) $("pPlay").classList.remove("run", "flash", "countin");
   $("info").className = "";
   $("vol").value = settings.volume;
   $("pos").textContent = "Following the leader";
@@ -758,13 +759,13 @@ function sectionName(s, part) {
   return "";
 }
 
-// Practice, while a song plays: the play button flashes on each click (more on beat 1, blue in a
+// Practice, while a song plays: the play button flashes on each click (orange, blue in a
 // count-in), and ‹ (no use while playing) shows the beat: 1 2 3 4, or a dot for a song with no accent.
 let flashClick = null, flashAt = 0;
 function beatFlash(c, plain) {
   flashClick = c; flashAt = performance.now();
   const accent = c.accent && !c.countIn, pp = $("pPlay").classList;
-  pp.add("flash"); pp.toggle("accent", accent);
+  pp.add("run", "flash"); pp.toggle("countin", !!c.countIn);
   if (following()) return;
   $("pPrev").className = "pn leader-only beat" + (accent ? " accent" : "") + (c.countIn ? " countin" : "");
   $("pPrev").textContent = plain ? "•" : c.beat + 1;
