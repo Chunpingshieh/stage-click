@@ -104,7 +104,31 @@ function h(tag, attrs = {}, ...kids) {
   return e;
 }
 
-// ---- screen
+// ---- screen: Vertical or Landscape (Settings → Screen)
+// Landscape: the sideways layout (html.land). iPhone can't lock a web app sideways, so with the
+// phone upright (rotation lock on) the page draws itself turned 90° clockwise (html.turned):
+// hold the phone with its top to the left. Vertical: the app turns with the phone, as before.
+const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
+const upright = matchMedia("(orientation: portrait)");
+function layout() {
+  const land = settings.screen === "landscape", el = document.documentElement.classList;
+  el.toggle("turned", land && upright.matches);
+  el.toggle("land", land || sideways.matches);
+  for (const b of $("screenSeg").children) b.classList.toggle("on", b.dataset.screen === (land ? "landscape" : "vertical"));
+  barsKey = "";
+}
+for (const m of [sideways, upright]) m.addEventListener("change", () => { layout(); render(); });
+// Fingers and boxes come in screen coordinates; on a turned page these give the page's own,
+// so up is up for the player. phys() goes back, for elementFromPoint.
+const turned = () => document.documentElement.classList.contains("turned");
+const pt = (e) => (turned() ? { x: e.clientY, y: innerWidth - e.clientX } : { x: e.clientX, y: e.clientY });
+const phys = (x, y) => (turned() ? [innerWidth - y, x] : [x, y]);
+function box(el) {
+  const r = el.getBoundingClientRect();
+  if (!turned()) return r;
+  return { left: r.top, right: r.bottom, top: innerWidth - r.right, bottom: innerWidth - r.left, width: r.height, height: r.width };
+}
+
 function render() {
   renderBand();
   if (following()) return renderFollower();
@@ -359,12 +383,10 @@ function grids(s) {
   return pairLines(out);
 }
 
-// Phone turned sideways: two short lines (4 bars or fewer) share a row, with a line between them.
+// Landscape: two short lines (4 bars or fewer) share a row, with a line between them.
 // A longer line has the row to itself, 8 bars wide, so every bar is about the same size.
-const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
-sideways.addEventListener("change", () => { barsKey = ""; render(); });
 function pairLines(out) {
-  if (!sideways.matches) return out;
+  if (!document.documentElement.classList.contains("land")) return out;
   const rows = [];
   for (const e of out) {
     if (!e.classList.contains("grid")) rows.push(e);
@@ -634,7 +656,7 @@ let drag = null, justDragged = false;
 $("bars").addEventListener("pointerdown", (e) => {
   const el = view === "edit" && tool === "bars" && e.isPrimary && e.target.closest("[data-drag]");
   if (!el) return;
-  drag = { el, x: e.clientX, y: e.clientY, mouse: e.pointerType === "mouse", on: false, target: null };
+  drag = { el, ...pt(e), mouse: e.pointerType === "mouse", on: false, target: null };
   drag.timer = setTimeout(startDrag, DRAG_HOLD_MS);
 });
 $("bars").addEventListener("contextmenu", (e) => { if (view === "edit") e.preventDefault(); });
@@ -656,15 +678,15 @@ function dragTo(x, y) {
   for (const m of document.querySelectorAll(".dropbefore, .dropafter, .dropabove")) m.classList.remove("dropbefore", "dropafter", "dropabove");
   d.target = null;
   if (d.el.dataset.drag === "bar") {
-    const b = document.elementFromPoint(x, y)?.closest("[data-drag='bar']");
+    const b = document.elementFromPoint(...phys(x, y))?.closest("[data-drag='bar']");
     if (!b) return;
-    const r = b.getBoundingClientRect(), after = x > r.left + r.width / 2;
+    const r = box(b), after = x > r.left + r.width / 2;
     b.classList.add(after ? "dropafter" : "dropbefore");
     d.target = { bar: Number(b.dataset.bar), after };
   } else {
     // between the parts: before the first part whose middle is below the finger
     const heads = [...$("bars").querySelectorAll("h3.parthead")];
-    const tops = heads.map((x) => x.getBoundingClientRect().top).concat($("addPart").getBoundingClientRect().top);
+    const tops = heads.map((x) => box(x).top).concat(box($("addPart")).top);
     let at = 0;
     while (at < heads.length && y > (tops[at] + tops[at + 1]) / 2) at++;
     (heads[at] || $("addPart")).classList.add("dropabove");
@@ -673,7 +695,7 @@ function dragTo(x, y) {
 }
 // near the top or the bottom of the list, it scrolls by itself
 function edgeScroll() {
-  const sc = $("scroller"), r = sc.getBoundingClientRect();
+  const sc = $("scroller"), r = box(sc);
   const by = drag.y < r.top + 50 ? -12 : drag.y > r.bottom - 50 ? 12 : 0;
   if (by) { sc.scrollTop += by; dragTo(drag.x, drag.y); }
 }
@@ -690,11 +712,13 @@ document.addEventListener("pointermove", (e) => {
   const d = drag;
   if (!d || !e.isPrimary) return;
   if (!d.on) {
-    if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
+    const p = pt(e);
+    if (Math.hypot(p.x - d.x, p.y - d.y) < 8) return;
     if (!d.mouse) return void endDrag();   // a finger that moves at once scrolls
     startDrag();
   }
-  dragTo(e.clientX, e.clientY);
+  const p = pt(e);
+  dragTo(p.x, p.y);
 });
 // while dragging, the finger moves the bar, not the list
 document.addEventListener("touchmove", (e) => { if ((drag && drag.on) || songDrag) e.preventDefault(); }, { passive: false });
@@ -715,9 +739,9 @@ let sectionOf = [], sectionHeads = [], shownSection = -1, scrollKey = "";
 function scrollToShow(el, top, smooth) {
   const sc = $("scroller");
   if (!el || !sc.clientHeight) return;
-  const r = el.getBoundingClientRect(), box = sc.getBoundingClientRect();
-  if (!top && r.top >= box.top && r.bottom <= box.bottom) return;   // already in view
-  const by = top ? r.top - box.top : r.top - box.top - (box.height - r.height) / 2;
+  const r = box(el), b = box(sc);
+  if (!top && r.top >= b.top && r.bottom <= b.bottom) return;   // already in view
+  const by = top ? r.top - b.top : r.top - b.top - (b.height - r.height) / 2;
   sc.scrollTo({ top: sc.scrollTop + by, behavior: smooth ? "smooth" : "auto" });
 }
 function autoScroll() {
@@ -927,6 +951,7 @@ const stepSong = (by) => {
 };
 onDown($("pPrev"), () => stepSong(-1));
 onDown($("pNext"), () => stepSong(1));
+for (const b of $("screenSeg").children) b.onclick = () => { settings.screen = b.dataset.screen; saveAll(); layout(); render(); };
 $("vol").oninput = (e) => { settings.volume = Number(e.target.value); player.setVolume(settings.volume / 100); saveAll(); };
 player.setVolume(settings.volume / 100);
 // Band mode is for practice only: on stage the click comes from the PA. Stage turns it off.
@@ -1120,10 +1145,10 @@ $("list").addEventListener("pointerdown", (e) => {
   e.preventDefault();
   document.activeElement.blur();
   const li = grip.closest("li");
-  songDrag = { li, from: [...$("list").children].indexOf(li), y0: e.clientY, y: e.clientY, top0: $("scroller").scrollTop, to: null };
+  songDrag = { li, from: [...$("list").children].indexOf(li), y0: pt(e).y, y: pt(e).y, top0: $("scroller").scrollTop, to: null };
   li.classList.add("lift");
   songDrag.scroll = setInterval(() => {
-    const sc = $("scroller"), r = sc.getBoundingClientRect();
+    const sc = $("scroller"), r = box(sc);
     const by = songDrag.y < r.top + 50 ? -10 : songDrag.y > r.bottom - 50 ? 10 : 0;
     if (by) { sc.scrollTop += by; songDragTo(songDrag.y); }
   }, 30);
@@ -1135,7 +1160,7 @@ function songDragTo(y) {
   const rows = [...$("list").children];
   for (const r of rows) r.classList.remove("dropabove", "dropbelow");
   let at = 0;   // before the first row whose middle is below the finger
-  while (at < rows.length && (rows[at] === d.li || (() => { const r = rows[at].getBoundingClientRect(); return y > r.top + r.height / 2; })())) at++;
+  while (at < rows.length && (rows[at] === d.li || (() => { const r = box(rows[at]); return y > r.top + r.height / 2; })())) at++;
   // the row is dragged, so its own place does not count; skip a row it is over
   d.to = at;
   if (at === d.from || at === d.from + 1) return;
@@ -1154,7 +1179,7 @@ function endSongDrag(drop) {
   list.splice(d.to > d.from ? d.to - 1 : d.to, 0, s);
   keepCurrent(cur); saveAll(); render();
 }
-document.addEventListener("pointermove", (e) => { if (songDrag && e.isPrimary) songDragTo(e.clientY); });
+document.addEventListener("pointermove", (e) => { if (songDrag && e.isPrimary) songDragTo(pt(e).y); });
 document.addEventListener("pointerup", () => endSongDrag(true));
 document.addEventListener("pointercancel", () => endSongDrag(false));
 
@@ -1487,5 +1512,6 @@ $("add").onclick = () => {
   openSheet("songSheet");
 };
 
+layout();
 render();
 requestAnimationFrame(frame);
