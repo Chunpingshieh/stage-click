@@ -20,6 +20,7 @@ export class Player {
 
   stuck = false;          // the state says "running", but the audio clock stands still
   wokeAt = null;          // when a tap last tried to turn the sound on, while it stayed off
+  away = false;           // the screen was hidden since this audio was made
 
   get running() { return !!this.ctx && this.ctx.state === "running" && !this.stuck; }
 
@@ -27,11 +28,19 @@ export class Player {
   create() {
     if (this.ctx) return;
     // iPhone: play even when the side switch is on silent (Safari 16.4+)
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    const session = navigator.audioSession;
+    if (session) {
+      session.type = "playback";
+      // the phone's sound link for the whole app: active, inactive or interrupted. Log it: it shows why the sound breaks.
+      session.addEventListener("statechange", () => this.log(`audio session ${session.state}`));
+    }
     this.open();
     setInterval(() => { this.watchClock(); this.readAudioClock(); }, 100);
     // iPhone: back from another app, the sound can stay "interrupted". Suspend and resume often brings it back.
-    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.ctx.state !== "running") this.kick(); });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.away = true;
+      else if (this.ctx.state !== "running") this.kick();
+    });
     const load = async (name) => {
       const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();
       return this.ctx.decodeAudioData(data);
@@ -45,6 +54,7 @@ export class Player {
     this.gain.connect(this.ctx.destination);
     this.setVolume(this.volume);
     this.stuck = false;
+    this.away = false;
     this.clockAt = { t: -1, ms: 0 };
     // the audio clock jumps when the sound stops and starts again: measure it anew
     this.ctx.onstatechange = () => { this.maps = []; if (this.onState) this.onState(); };
@@ -81,12 +91,12 @@ export class Player {
 
   // iPhone: sound turns on only inside a tap. Resume, and play a silent sound right away.
   // When the sound stays off after an earlier tap, or its clock stands still, make new audio instead.
+  // iPhone: back on screen, the sound can say "running" with a moving clock and still be silent.
+  // Nothing shows it, so the first tap after the screen was hidden always makes new audio.
   wake() {
-    if (!this.running) {
-      const ms = performance.now();
-      if (this.stuck || (this.wokeAt !== null && ms - this.wokeAt > 500)) this.renew();
-      if (this.wokeAt === null) this.wokeAt = ms;
-    }
+    const ms = performance.now();
+    if (this.away || (!this.running && (this.stuck || (this.wokeAt !== null && ms - this.wokeAt > 500)))) this.renew();
+    if (!this.running && this.wokeAt === null) this.wokeAt = ms;
     const src = this.ctx.createBufferSource();
     src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     src.connect(this.ctx.destination);
@@ -97,10 +107,13 @@ export class Player {
   // Throws away audio that will not turn on, and makes new audio. A song that plays goes on.
   renew() {
     const old = this.ctx;
-    this.log(`sound ${old.state}${this.stuck ? ", stuck" : ""}: make new audio`);
+    this.log(`sound ${old.state}${this.stuck ? ", stuck" : ""}${this.away ? ", screen was hidden" : ""}: make new audio`);
     old.onstatechange = null;
     for (const q of this.queue) { try { q.src.stop(); } catch {} }
     old.close().catch(() => {});
+    // iPhone: new audio can stay silent while the app's sound link is broken. Setting its type again may reset it.
+    const session = navigator.audioSession;
+    if (session) { try { session.type = "auto"; session.type = "playback"; } catch {} }
     this.open();
     this.wokeAt = null;
     this.maps = [];

@@ -65,6 +65,24 @@ try {
   check((await ctxs()) === 3 && (await state()) === "running", "one tap makes new audio", `${await ctxs()} audio, ${await state()}`);
   const b3 = await bar(); await sleep(2500); const b4 = await bar();
   check(await playing() && b4 > b3, "the song goes on", `bar ${b3} → ${b4}`);
+
+  // ---- 3. back on screen, the sound says "running" with a moving clock, but is silent: nothing shows it
+  const screen = (hidden) => js(`Object.defineProperty(document, "hidden", { get: () => ${hidden}, configurable: true });
+    Object.defineProperty(document, "visibilityState", { get: () => "${hidden ? "hidden" : "visible"}", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange")); true`);
+  await screen(true); await sleep(300); await screen(false); await sleep(300);
+  check((await ctxs()) === 3, "coming back alone makes no new audio", `${await ctxs()} audio`);
+  await tapScreen(); await sleep(300);
+  check((await ctxs()) === 4 && (await state()) === "running", "the first tap after the screen was hidden makes new audio", `${await ctxs()} audio, ${await state()}`);
+  await tapScreen(); await sleep(300);
+  check((await ctxs()) === 4, "the next tap does not", `${await ctxs()} audio`);
+  const b5 = await bar(); await sleep(2500); const b6 = await bar();
+  check(await playing() && b6 > b5, "the song goes on", `bar ${b5} → ${b6}`);
+  await tapStart();
+  await screen(true); await sleep(300); await screen(false); await sleep(300);
+  await tapStart(); await sleep(1500);
+  check((await ctxs()) === 5 && await playing() && (await bar()) >= 1, "Start after the screen was hidden makes new audio and plays", `${await ctxs()} audio, bar ${await bar()}`);
+  check(await logHas("screen was hidden: make new audio") && await logHas("start \"") && await logHas("stop"), "the log shows the new audio, Start and Stop");
   await tapStart();
 
   check((await js(`JSON.parse(localStorage.getItem("sc.log")).filter((l) => l.includes("error")).join(" / ")`)) === "", "no errors in the log");
