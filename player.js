@@ -28,7 +28,12 @@ export class Player {
   create() {
     if (this.ctx) return;
     // iPhone: play even when the side switch is on silent (Safari 16.4+)
-    if (navigator.audioSession) navigator.audioSession.type = "playback";
+    const session = navigator.audioSession;
+    if (session) {
+      session.type = "playback";
+      // the phone's sound link for the whole app: active, inactive or interrupted. Log it: it shows why the sound breaks.
+      session.addEventListener("statechange", () => this.log(`audio session ${session.state}`));
+    }
     this.open();
     setInterval(() => { this.watchClock(); this.readAudioClock(); }, 100);
     // iPhone: back from another app, the sound can stay "interrupted". Suspend and resume often brings it back.
@@ -106,6 +111,9 @@ export class Player {
     old.onstatechange = null;
     for (const q of this.queue) { try { q.src.stop(); } catch {} }
     old.close().catch(() => {});
+    // iPhone: new audio can stay silent while the app's sound link is broken. Setting its type again may reset it.
+    const session = navigator.audioSession;
+    if (session) { try { session.type = "auto"; session.type = "playback"; } catch {} }
     this.open();
     this.wokeAt = null;
     this.maps = [];

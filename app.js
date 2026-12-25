@@ -891,7 +891,11 @@ for (const type of ["touchend", "click"]) {
     if (band.role) keepAwake(true);
   }, true);
 }
-player.onState = () => { log(`sound ${player.ctx.state}`); render(); };
+player.onState = () => {
+  const session = navigator.audioSession ? `, audio session ${navigator.audioSession.state}` : "";
+  log(`sound ${player.ctx.state}${player.stuck ? " (stuck)" : ""}, ${player.ctx.sampleRate} Hz${session}`);
+  render();
+};
 player.log = log;
 onDown($("prev"), () => { current--; saveAll(); render(); });
 onDown($("next"), () => { current++; saveAll(); render(); });
