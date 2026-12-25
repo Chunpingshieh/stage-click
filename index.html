@@ -12,6 +12,14 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
+<script>
+// The preview copy in next/ gets its own name and blueprint icon, so it is easy to tell apart on the home screen.
+if (location.pathname.includes("/next/")) {
+  document.title = "SC Next";
+  document.querySelector('meta[name="apple-mobile-web-app-title"]').content = "SC Next";
+  document.querySelector('link[rel="apple-touch-icon"]').href = "icon-next-192.png";
+}
+</script>
 </head>
 <body>
 <header>
