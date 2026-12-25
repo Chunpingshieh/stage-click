@@ -337,7 +337,11 @@ function grids(s) {
           if (b.bar === first) sectionHeads[gi] = ph[0];
           out.push(...ph); grid = null;
         }
-        if (!grid) { grid = h("div", { class: "grid", style: `grid-template-columns: repeat(${Math.min(Math.max(4, len), 8)}, 1fr)` }); out.push(grid); }
+        if (!grid) {
+          const cols = Math.min(Math.max(4, len), 8);
+          grid = h("div", { class: "grid", "data-cols": cols, style: `grid-template-columns: repeat(${cols}, 1fr)` });
+          out.push(grid);
+        }
         const btn = h("button", { "data-bar": b.bar, "data-drag": barTool ? "bar" : null, onclick: () => tapBar(s, g, b, n) },
           h("b", {}, b.beats), h("small", { class: tag.text ? `tag ${tag.color}` : null }, tag.text || b.bar),
           b.rest ? h("span", { class: "rest" }, `r${b.rest}`) : null,
@@ -352,7 +356,23 @@ function grids(s) {
       k += len;
     }
   });
-  return out;
+  return pairLines(out);
+}
+
+// Phone turned sideways: two short lines (4 bars or fewer) share a row, with a line between them.
+// A longer line has the row to itself, 8 bars wide, so every bar is about the same size.
+const sideways = matchMedia("(orientation: landscape) and (max-height: 500px)");
+sideways.addEventListener("change", () => { barsKey = ""; render(); });
+function pairLines(out) {
+  if (!sideways.matches) return out;
+  const rows = [];
+  for (const e of out) {
+    if (!e.classList.contains("grid")) rows.push(e);
+    else if (e.dataset.cols > 4) { e.classList.add("long"); rows.push(e); }
+    else if (rows.at(-1)?.classList.contains("half")) { rows.at(-1).classList.replace("half", "two"); rows.at(-1).append(e); }
+    else rows.push(h("div", { class: "pair half" }, e));
+  }
+  return rows;
 }
 const bpmText = (p) => (p.to === undefined ? `${p.bpm} bpm` : `${p.bpm}→${p.to}`);
 // a part's count-in over the part before (beta); dim while this phone's switch is off
