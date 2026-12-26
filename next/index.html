@@ -23,11 +23,9 @@ if (location.pathname.includes("/next/")) {
 </head>
 <body>
 <header>
-  <!-- Practice: the two tabs. Edit is the ✎ at the bottom right of the Song tab. Speed shows on the Song tab only. -->
-  <div id="tabs" class="seg practice-only leader-only" role="tablist">
-    <button data-tab="list">List</button>
-    <button data-tab="song">Song</button>
-  </div>
+  <!-- Practice. List page: the list's name (all lists). Song page: ‹ List goes back, and Speed (tap, or hold and slide). -->
+  <button id="listBtn" class="practice-only leader-only list-only"><span id="listName"></span> <small>▾</small></button>
+  <button id="backBtn" class="practice-only leader-only song-only">‹ List</button>
   <button id="speedBtn" class="practice-only leader-only song-only" aria-label="Speed">100%</button>
   <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
   <button id="toPractice" class="stage-only hold">Practice (hold)</button>
@@ -79,10 +77,7 @@ if (location.pathname.includes("/next/")) {
 
   <!-- Practice: only this part scrolls; the part above always stays. -->
   <div id="scroller">
-  <!-- List tab: the list's name opens all lists (and, under ⋯, the list's Edit). Tap a song to open it. -->
-  <div id="listbar" class="practice-only leader-only list-only">
-    <button id="listBtn"><span id="listName"></span> <small>▾</small></button>
-  </div>
+  <!-- List page: tap a song to open it. The list's Edit is under the list name → ⋯. -->
   <p id="listEditHint" class="small listedit-only">Tick songs to copy or delete them. Tap a name to rename it. Drag ☰ to move a song.</p>
   <ol id="list" class="practice-only leader-only"></ol>
   <p id="noSongs" class="practice-only leader-only" hidden>No songs in this list yet.</p>
@@ -175,7 +170,7 @@ if (location.pathname.includes("/next/")) {
 <!-- Song tab: Speed, for practice. The song stays as it is. Back to 100% when you leave the song. -->
 <dialog id="speedSheet" class="sheet">
   <h2>Speed</h2>
-  <p class="small">For practice. Stage always plays 100%. Back to 100% when you leave this song.</p>
+  <p class="small">For practice. Stage always plays 100%. Back to 100% when you leave this song. Quicker: hold the % button and slide left or right.</p>
   <div id="speedRow">
     <button id="speedDown" aria-label="Slower">−5</button>
     <div><b id="speedVal"></b><small id="speedBpm"></small></div>

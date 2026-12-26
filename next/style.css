@@ -222,11 +222,13 @@ body.editing #bars .grid button { border-style: dashed; }
 body.playing #list li { opacity: 0.5; }
 body.playing #list li.on { opacity: 1; }
 #add { background: none; border-style: dashed; color: var(--dim); margin-top: 12px; }
-
-/* List tab: the list's name (all lists) above the songs */
-#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0; }
-#listBtn { flex: 1; min-width: 0; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#listBtn small { color: var(--dim); font-weight: 400; }
+/* The top bar: the list's name on the List page, ‹ List on the Song page */
+#listBtn, #backBtn { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border-color: transparent; padding-left: 2px; }
+#listBtn { font-size: 20px; font-weight: 700; }
+#listBtn small { color: var(--dim); font-weight: 400; font-size: 15px; }
+#backBtn { color: var(--accent); font-weight: 600; }
+/* a number you hold and slide (Speed, bpm in Edit) */
+.sliding { outline: 2px solid var(--accent); outline-offset: 1px; }
 #noSongs { color: var(--dim); text-align: center; }
 
 /* The list's Edit: rename, drag ☰, tick songs to copy or delete them */
@@ -359,11 +361,11 @@ html.land #ebar { flex-wrap: wrap; border-top: 0; padding: 8px 0 0; }
 html.land #ebar button { flex: 1 1 40%; font-size: 15px; }
 html.land #editDone { flex: 1 1 40% !important; width: auto; }
 html.land #fab { bottom: max(12px, var(--sa-b)); }
-/* The rail is 200px: tabs, Speed and ⚙ fit when they are a little smaller. */
+/* The rail is 200px: ‹ List, Speed and ⚙ fit when Speed and ⚙ are a little smaller. */
 html.land header { gap: 6px; }
-html.land #tabs button { font-size: 15px; padding: 0 2px; }
-html.land #speedBtn { width: 50px; font-size: 15px; }
-html.land #settingsBtn { width: 40px; }
+html.land #listBtn { font-size: 17px; }
+html.land #speedBtn { width: 56px; }
+html.land #settingsBtn { width: 44px; }
 
 /* Song tab: two short lines in one row, a gray line between them (app.js pairLines). */
 html.land #bars .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 15px; position: relative; }
