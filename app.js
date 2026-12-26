@@ -266,6 +266,11 @@ onSlide($("speedBtn"), {
   change: (v) => { speed = v; render(); }, done: () => render(),
   tap: () => { renderSpeed(); openDialog("speedSheet"); },
 });
+// The big number in the sheet slides the same way.
+onSlide($("speedDrag"), {
+  get: () => speed, min: MIN_SPEED, max: MAX_SPEED,
+  change: (v) => { speed = v; renderSpeed(); }, done: () => render(), tap: () => {},
+});
 $("speedDown").onclick = () => setSpeed(speed - 5);
 $("speedUp").onclick = () => setSpeed(speed + 5);
 $("speedDone").onclick = () => $("speedSheet").close();
