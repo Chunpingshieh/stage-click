@@ -23,11 +23,10 @@ if (location.pathname.includes("/next/")) {
 </head>
 <body>
 <header>
-  <!-- Practice: the two tabs. The top bar never changes; Edit is the ✎ at the bottom right. -->
-  <div id="tabs" class="seg practice-only leader-only" role="tablist">
-    <button data-tab="list">List</button>
-    <button data-tab="song">Song</button>
-  </div>
+  <!-- Practice. List page: the list's name (all lists). Song page: ‹ List goes back, and Speed (tap, or hold and slide). -->
+  <button id="listBtn" class="practice-only leader-only list-only"><span id="listName"></span> <small>▾</small></button>
+  <button id="backBtn" class="practice-only leader-only song-only">‹ List</button>
+  <button id="speedBtn" class="practice-only leader-only song-only" aria-label="Speed">100%</button>
   <button id="settingsBtn" class="practice-only" aria-label="Settings">⚙</button>
   <button id="toPractice" class="stage-only hold">Practice (hold)</button>
 </header>
@@ -78,14 +77,11 @@ if (location.pathname.includes("/next/")) {
 
   <!-- Practice: only this part scrolls; the part above always stays. -->
   <div id="scroller">
-  <!-- List tab, Edit: the list's name opens all lists; + Song adds a song -->
-  <div id="listbar" class="listedit-only">
-    <button id="listBtn"><span id="listName"></span> <small>▾</small></button>
-    <button id="add">+ Song</button>
-  </div>
+  <!-- List page: tap a song to open it. The list's Edit is under the list name → ⋯. -->
   <p id="listEditHint" class="small listedit-only">Tick songs to copy or delete them. Tap a name to rename it. Drag ☰ to move a song.</p>
   <ol id="list" class="practice-only leader-only"></ol>
-  <p id="noSongs" class="practice-only leader-only" hidden>No songs in this list yet. Tap ✎, then + Song.</p>
+  <p id="noSongs" class="practice-only leader-only" hidden>No songs in this list yet.</p>
+  <button id="add" class="wide practice-only leader-only list-only">+ Add song</button>
   <div id="chips" class="edit-only"></div>
   <div id="bars" class="song-only"></div>
 
@@ -171,6 +167,19 @@ if (location.pathname.includes("/next/")) {
   <button id="songDone" class="wide">Done</button>
 </dialog>
 
+<!-- Song tab: Speed, for practice. The song stays as it is. Back to 100% when you leave the song. -->
+<dialog id="speedSheet" class="sheet">
+  <h2>Speed</h2>
+  <p class="small">For practice. Stage always plays 100%. Back to 100% when you leave this song. Quicker: hold the big number, or the % button at the top, and slide left or right.</p>
+  <div id="speedRow">
+    <button id="speedDown" aria-label="Slower">−5</button>
+    <div id="speedDrag"><b id="speedVal"></b><small id="speedBpm"></small></div>
+    <button id="speedUp" aria-label="Faster">+5</button>
+  </div>
+  <div id="speedPicks" class="row"></div>
+  <button id="speedDone" class="wide">Done</button>
+</dialog>
+
 <!-- Lists: tap outside a sheet to close it -->
 <dialog id="listsSheet" class="sheet">
   <h2>Lists</h2>
@@ -184,6 +193,7 @@ if (location.pathname.includes("/next/")) {
 
 <dialog id="listMenu" class="sheet">
   <h2 id="menuTitle"></h2>
+  <button id="editSongs" class="wide">☰ Move, copy, delete songs</button>
   <button id="shareList" class="wide">📤 Share list</button>
   <button id="renameList" class="wide">Rename</button>
   <button id="copyList" class="wide">⧉ Copy list</button>

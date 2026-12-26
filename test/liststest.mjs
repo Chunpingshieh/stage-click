@@ -43,10 +43,10 @@ try {
   check(JSON.stringify((await lists()).map((l) => l.title)) === '["Gig"]' && (await names(0)) === "A B C D", "the old set list is the first list", JSON.stringify(await lists()));
   check((await text("listName")) === "Gig" && (await text("pName")) === "B", "the list has its name; the current song stays");
 
-  // ---- 2. List tab, ✎: rename a song
-  check(await js(`document.getElementById("listBtn").offsetParent === null && document.getElementById("add").offsetParent === null`), "out of Edit, no list name or + Song: only the songs");
-  await click("fab");
-  check(await js(`document.body.classList.contains("listedit") && document.getElementById("pPlay").offsetParent !== null && document.getElementById("listBtn").offsetParent !== null && document.getElementById("add").offsetParent !== null`), "✎: the list name and + Song on top, the play row stays");
+  // ---- 2. List tab, the list name → ⋯ → Move, copy, delete songs: rename a song
+  check(await js(`document.getElementById("listBtn").offsetParent !== null && document.getElementById("add").offsetParent !== null && document.getElementById("fab").offsetParent === null`), "out of Edit: the list name on top, + Add song at the end, no ✎");
+  await click("listBtn"); await js(`document.querySelectorAll("#lists li .more")[0].click(); true`); await click("editSongs");
+  check(await js(`document.body.classList.contains("listedit") && !document.getElementById("listMenu").open && !document.getElementById("listsSheet").open && document.getElementById("pPlay").offsetParent !== null && document.getElementById("add").offsetParent === null`), "⋯ → Move, copy, delete songs: the list's Edit, the play row stays");
   check(await js(`document.getElementById("copySongs").disabled && document.getElementById("delSongs").disabled && document.getElementById("editDone").offsetParent !== null`), "Copy and Delete wait for ticked songs; ✓ Done at the bottom");
   await js(`{ const i = document.querySelectorAll("#list li input")[2]; i.value = "  C new  "; i.dispatchEvent(new Event("change")); } true`);
   check((await names(0)) === "A B C new D", "a name typed is saved at once", await names(0));
@@ -91,8 +91,7 @@ try {
   await click("editDone");
   check(!(await js(`document.body.classList.contains("listedit")`)) && (await text("pName")) === "C new", "Done goes back; the current song went, the next one that stays is current", await text("pName"));
 
-  // ---- 6. the Lists sheet (List tab, ✎, the list name): switch, new, copy, rename, delete; a tap outside closes it
-  await click("fab");
+  // ---- 6. the Lists sheet (List tab, the list name): switch, new, copy, rename, delete; a tap outside closes it
   await click("listBtn");
   check((await isOpen("listsSheet")) && (await js(`[...document.querySelectorAll("#lists li")].map((li) => li.className + ":" + li.querySelector(".name").textContent + ":" + li.querySelector(".meta").textContent).join(" | ")`)) === "on:Gig:2 songs | :Practice:2 songs", "Lists shows each list, the picked one in orange");
   await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 200, y: 40, button: "left", clickCount: 1 }, T.sessionId);

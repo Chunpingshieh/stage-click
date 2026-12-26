@@ -71,11 +71,27 @@ function toast(text, ms = 3500) {
 
 const onStage = () => settings.mode === "stage";
 
-// Practice has two tabs: List and Song. ✎ (bottom right) edits the tab you see.
+// Practice has two pages: List and Song.
+//   List: tap a song to open its Song page (‹ List goes back). The list's Edit is under the list name → ⋯.
 //   Song: tap a bar to start there; tap it again, then the last bar, for a loop. The pick goes
 //         back to the start when the song changes.
-//   Edit (Song): change the song. Every change saves at once; ↶ takes it back (see track()).
+//   Edit (Song, ✎ at the bottom right): change the song. Every change saves at once; ↶ takes it back (see track()).
 let view = null;            // null: the List tab; "play" or "edit": the Song tab, out of or in Edit
+// Speed (Song tab): plays the song slower or faster, for practice. The song itself stays as it is.
+// Back to 100% when you leave the song (List, ‹ ›, Stage); a song that plays keeps its speed until it stops.
+// Stage always plays 100%.
+let speed = 100;            // percent
+const SPEEDS = [60, 70, 80, 90, 100];
+const speedNow = () => (onStage() ? 100 : speed);
+const resetSpeed = () => { if (!player.playing) speed = 100; };
+// The song as it plays at this speed: every bpm times the speed, rounded to whole bpm.
+function atSpeed(s) {
+  const f = speedNow() / 100;
+  if (!s || f === 1) return s;
+  const x = (bpm) => Math.max(20, Math.round(bpm * f));
+  if (isSteady(s)) return { ...s, bpm: x(s.bpm) };
+  return { ...s, parts: s.parts.map((p) => (p.to === undefined ? { ...p, bpm: x(p.bpm) } : { ...p, bpm: x(p.bpm), to: x(p.to) })) };
+}
 let pick = { song: null, from: 1, loopTo: null, waiting: false };   // waiting: a loop has its first bar, needs the last
 function picked() {
   const s = songs()[current];
@@ -143,14 +159,17 @@ function render() {
   body.toggle("editing", view === "edit");
   body.toggle("listedit", !!listEdit);
   body.toggle("anyedit", view === "edit" || !!listEdit);
-  for (const b of $("tabs").children) b.classList.toggle("on", (b.dataset.tab === "song") === !!view);
-  $("tabs").children[1].disabled = !has;
   $("now").hidden = !has; $("prow").hidden = !has; $("list").hidden = !has; $("empty").hidden = lists.length > 0;
   $("noSongs").hidden = has || !lists.length;
   if (lists.length) $("listName").textContent = setlist().title;
   $("listBtn").disabled = $("add").disabled = player.playing;
-  $("fab").hidden = !lists.length;
+  $("listBtn").hidden = !lists.length;
+  $("add").hidden = !lists.length || !!listEdit;
+  $("fab").hidden = !view;
   $("fab").disabled = player.playing;
+  $("speedBtn").textContent = `${speedNow()}%`;
+  $("speedBtn").classList.toggle("slow", speedNow() !== 100);
+  $("speedBtn").disabled = player.playing;
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
@@ -162,7 +181,7 @@ function render() {
 
   const s = song();
   track(s);
-  shareSong(s);
+  shareSong(atSpeed(s));
   $("pos").textContent = `${current + 1} / ${songs().length}`;
   $("title").textContent = s.name;
   if (!player.playing) { $("info").textContent = summary(s); drawDots(null); }
@@ -175,10 +194,14 @@ function render() {
     $("list").replaceChildren(...songs().map((x, i) => {
       const li = document.createElement("li");
       li.className = i === current ? "on" : "";
-      li.innerHTML = `<span class="n">${i + 1}</span><span class="name"></span><span class="meta"></span>`;
+      li.innerHTML = `<span class="n">${i + 1}</span><span class="name"></span><span class="meta"></span><span class="go">›</span>`;
       li.querySelector(".name").textContent = x.name;
       li.querySelector(".meta").textContent = isSteady(x) ? `${x.bpm} · ${x.beats}` : "map";
-      li.onclick = () => { if (!player.playing) { current = i; saveAll(); render(); } };
+      // A tap opens the song. While a song plays, only the playing song opens.
+      li.onclick = () => {
+        if (player.playing && i !== current) return;
+        current = i; saveAll(); openSong();
+      };
       return li;
     }));
   }
@@ -194,7 +217,7 @@ function renderPlayRow() {
   $("pIc").textContent = player.playing ? "■" : "▶";
   $("pName").textContent = s ? s.name : "";
   $("pInfo").innerHTML = "";
-  const text = s && !player.playing && !following() ? pickText(s) : "";
+  const text = s && !player.playing && !following() ? [pickText(s), speedNow() !== 100 ? `Speed ${speedNow()}%` : ""].filter(Boolean).join(" · ") : "";
   if (text) $("pInfo").append(h("b", {}, text));
   $("pPlay").classList.toggle("stop", player.playing);
   $("pPlay").classList.remove("follow");
@@ -207,31 +230,50 @@ function renderPlayRow() {
 }
 
 function openSong() {
-  view = "play"; undoSteps = []; seen = ""; barsKey = ""; sel = 0; panel = -1; renaming = -1;
+  view = "play"; undoSteps = []; seen = ""; barsKey = ""; sel = 0; panel = -1; renaming = -1; resetSpeed();
   render();
 }
 function closeSong() {
-  view = null; undoSteps = []; seen = ""; barsKey = "";
-  for (const d of ["ciSheet", "songSheet"]) if ($(d).open) $(d).close();
+  view = null; undoSteps = []; seen = ""; barsKey = ""; resetSpeed();
+  for (const d of ["ciSheet", "songSheet", "speedSheet"]) if ($(d).open) $(d).close();
 }
-// The tabs leave Edit. List ⇄ Song keeps the song and its pick.
-for (const b of $("tabs").children) {
-  onDown(b, () => {
-    document.activeElement.blur();
-    listEdit = null;
-    if (b.dataset.tab === "list") { if (view) closeSong(); }
-    else if (!view) { if (songs().length) return openSong(); }
-    else { view = "play"; sel = 0; panel = -1; renaming = -1; }
-    render();
-  });
-}
-// ✎ edits the tab you see; ✓ Done (in the same corner) ends it.
+// ‹ List: back to the list, also from Edit. The song keeps its pick.
+onDown($("backBtn"), () => {
+  document.activeElement.blur();
+  closeSong(); render();
+});
+// ✎ (Song tab) edits the song; ✓ Done (in the same corner) ends it.
 onDown($("fab"), () => {
-  if (player.playing || !lists.length) return;
-  if (view) { view = "edit"; sel = 0; panel = -1; renaming = -1; }
-  else { listEdit = new Set(); $("scroller").scrollTop = 0; }
+  if (player.playing || !view) return;
+  view = "edit"; sel = 0; panel = -1; renaming = -1;
   render();
 });
+
+// Speed: −5 / +5, or a quick pick. Not while a song plays: the new speed plays from the next Start.
+const MIN_SPEED = 50, MAX_SPEED = 120;
+function setSpeed(v) { speed = Math.min(MAX_SPEED, Math.max(MIN_SPEED, v)); renderSpeed(); render(); }
+function renderSpeed() {
+  const s = song(), x = atSpeed(s);
+  $("speedVal").textContent = `${speed}%`;
+  $("speedBpm").textContent = !s ? "" : isSteady(s) ? `${s.bpm} → ${x.bpm} bpm` : `starts at ${s.parts[0].bpm} → ${x.parts[0].bpm} bpm`;
+  $("speedDown").disabled = speed <= MIN_SPEED;
+  $("speedUp").disabled = speed >= MAX_SPEED;
+  $("speedPicks").replaceChildren(...SPEEDS.map((v) => h("button", { class: v === speed ? "on" : null, onclick: () => setSpeed(v) }, `${v}`)));
+}
+// A tap opens the Speed sheet; hold and slide changes it at once, 1% a step.
+onSlide($("speedBtn"), {
+  get: () => speed, min: MIN_SPEED, max: MAX_SPEED, ready: () => !player.playing && !!view,
+  change: (v) => { speed = v; render(); }, done: () => render(),
+  tap: () => { renderSpeed(); openDialog("speedSheet"); },
+});
+// The big number in the sheet slides the same way.
+onSlide($("speedDrag"), {
+  get: () => speed, min: MIN_SPEED, max: MAX_SPEED,
+  change: (v) => { speed = v; renderSpeed(); }, done: () => render(), tap: () => {},
+});
+$("speedDown").onclick = () => setSpeed(speed - 5);
+$("speedUp").onclick = () => setSpeed(speed + 5);
+$("speedDone").onclick = () => $("speedSheet").close();
 $("editDone").onclick = () => {
   document.activeElement.blur();
   if (view) { view = "play"; sel = 0; panel = -1; renaming = -1; }
@@ -309,16 +351,18 @@ function renderSong(s) {
   if (sel > (isSteady(s) ? 0 : bars(s).length)) sel = 0;
   if (edit && !isSteady(s)) renderTools(s);
   else $("chips").hidden = true;
-  const key = JSON.stringify([s, view, tool, sel, panel, renaming, p.from, p.loopTo, p.waiting, settings.jumpCountIns]);
+  const key = JSON.stringify([s, view, tool, sel, panel, renaming, p.from, p.loopTo, p.waiting, settings.jumpCountIns, speedNow()]);
   if (key === barsKey) return;
   barsKey = key;
+  // out of Edit, the bpm shows at the picked speed, in blue when it is not 100%
+  $("bars").classList.toggle("slow", !edit && speedNow() !== 100);
   const out = [];
   if (edit) {
     out.push(h("div", { class: "row songrow" },
       h("button", { onclick: () => openSheet("ciSheet") }, "Count-in", h("span", {}, countInText(s))),
       h("button", { onclick: () => openSheet("songSheet") }, "Song", h("span", {}, "name, type, delete"))));
   }
-  if (isSteady(s)) out.push(...steadyCard(s, edit));
+  if (isSteady(s)) out.push(...steadyCard(edit ? s : atSpeed(s), edit));
   else {
     if (!edit) {
       const hint = p.waiting ? "Now tap the last bar of the loop." : loop ? "Tap any bar to end the loop." : "Tap a bar: start there. Tap it again: loop.";
@@ -338,7 +382,7 @@ function renderSong(s) {
 // In Edit → Bars each part gets its own head, with its name and bpm to tap.
 let barButtons = [];
 function grids(s) {
-  const p = picked(), loop = p.loopTo !== null, edit = view === "edit", barTool = edit && tool === "bars";
+  const p = picked(), loop = p.loopTo !== null, edit = view === "edit", barTool = edit && tool === "bars", shown = atSpeed(s);
   barButtons = []; sectionOf = []; sectionHeads = [];
   const out = [];
   sections(s).forEach((g, gi) => {
@@ -348,7 +392,7 @@ function grids(s) {
       // orange: Start plays from here, so a tap now loops the section. Blue: in the loop.
       const cls = edit ? null : loop ? (first >= p.from && last <= p.loopTo ? "in" : null) : !p.waiting && p.from === first ? "on" : null;
       sectionHeads[gi] = h("h3", { class: cls, onclick: () => { if (!edit) choose(first, last, true); } },
-        h("span", {}, head.name || "Start"), h("span", {}, countInChip(head, g.head), h("small", {}, bpmText(head))));
+        h("span", {}, head.name || "Start"), h("span", {}, countInChip(head, g.head), h("small", {}, bpmText(edit ? head : shown.parts[g.head]))));
       out.push(sectionHeads[gi]);
     }
     let k = 0;
@@ -410,7 +454,12 @@ function partHead(s, j) {
     h("span", {}, h("span", { class: "handle", "data-drag": "part", "data-part": j }, "☰"), name),
     h("span", {}, countInChip(p, j), h("small", { class: "tapme", onclick: () => { panel = panel === j ? -1 : j; render(); } }, bpmText(p))));
   if (panel !== j) return [head];
-  const field = (label, k, attrs) => h("label", {}, label, h("input", { value: p[k] ?? "", "data-k": k, autocomplete: "off", ...attrs, onchange: (e) => setPart(j, k, e.target.value.trim()) }));
+  const field = (label, k, attrs) => {
+    const input = h("input", { value: p[k] ?? "", "data-k": k, autocomplete: "off", ...attrs, onchange: (e) => setPart(j, k, e.target.value.trim()) });
+    // bpm and "to": hold and slide to change, tap to type ("to" with none starts from the bpm)
+    onSlide(input, { get: () => Number(input.value) || p.bpm, min: 20, max: 600, change: (v) => { input.value = v; }, done: (v) => setPart(j, k, String(v)), tap: typeIn(input) });
+    return h("label", {}, label, input);
+  };
   return [head, h("div", { class: "panel" },
     h("div", { class: "two" },
       field("bpm", "bpm", { type: "number", inputmode: "decimal" }),
@@ -459,6 +508,8 @@ function steadyCard(s, edit) {
         } })
       : h("b", {}, s[k]);
     const bump = (by) => { s[k] = Math.min(max, Math.max(min, Math.round(s[k]) + by)); if (edit) val.value = s[k]; };
+    // bpm: hold and slide to change it, tap to type it
+    if (edit && k === "bpm") onSlide(val, { get: () => s.bpm, min, max, change: (v) => { s.bpm = v; val.value = v; }, done: () => render(), tap: typeIn(val) });
     const step = (by) => { const b = h("button", { "aria-label": `${by < 0 ? "Less" : "More"} ${label}` }, by < 0 ? "−" : "+"); onRepeat(b, () => bump(by)); return b; };
     return h("div", { class: "tile" }, h("div", { class: "v" }, step(-1), val, step(1)), h("small", {}, label));
   };
@@ -470,6 +521,37 @@ function steadyCard(s, edit) {
     edit ? h("p", { class: "small" }, "Off: every click sounds the same, count-in too. Beats per bar still sets the count-in length.") : null,
   ].filter(Boolean);
 }
+// Hold a number and slide: one step per SLIDE_PX, right for more, left for less.
+// A tap with no slide runs tap() (a field: type the number). change(v) runs on each step,
+// done(v) on the lift after a slide, so a slide is one change (one ↶ step).
+const SLIDE_PX = 6;
+function onSlide(el, { get, change, done, tap, min, max, ready = () => true }) {
+  el.style.touchAction = "none";
+  el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || el.disabled || !ready()) return;
+    e.preventDefault();   // no focus yet: a slide must not open the keyboard
+    skipClick = true;
+    const x0 = pt(e).x, v0 = get();
+    let moved = false, last = v0;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dx = pt(ev).x - x0;
+      if (!moved && Math.abs(dx) < SLIDE_PX) return;
+      if (!moved) { moved = true; el.classList.add("sliding"); }
+      const v = Math.min(max, Math.max(min, Math.round(v0 + dx / SLIDE_PX)));
+      if (v !== last) { last = v; change(v); }
+    };
+    const end = (ev) => {
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end);
+      el.classList.remove("sliding");
+      if (moved) done(last); else if (ev.type === "pointerup") tap();
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  });
+  el.addEventListener("click", () => { if (!el.disabled && ready()) tap(); });   // a tap without pointer events (a click after one is skipped)
+}
+const typeIn = (input) => () => { input.focus(); input.select(); };
+
 // − and +: one step on touch, then more while the finger stays. The screen is made again on lift.
 function onRepeat(el, step) {
   let timer = null;
@@ -870,15 +952,18 @@ async function play() {
   document.activeElement.blur();
   if (view === "edit") { view = "play"; sel = 0; panel = -1; renaming = -1; }
   listEdit = null;
-  const s = song();
+  // the song at the picked speed (practice only); followers get it the same, so the band plays slow together
+  const s = atSpeed(song());
   // on stage a song always plays whole; in practice from the bar or the loop picked in the song view
   const p = onStage() ? { from: 1, loopTo: null } : picked();
   p.waiting = false;
   const opts = { from: p.from, loopTo: p.loopTo };
+  const at100 = speedNow() === 100 ? "" : ` at ${speedNow()}% speed`;
   const ended = () => {
     // the song ended: on stage, get the next song ready
     lastStart = null;
     if (onStage() && current < songs().length - 1) current++;
+    if (!view) resetSpeed();
     saveAll(); keepAwake(!!band.role); render();
   };
   if (band.role === "leader") {
@@ -886,11 +971,11 @@ async function play() {
     // (also with no follower yet: one that links during the song joins in)
     const at = band.now() + 400;
     lastStart = { k: "start", song: s, ...opts, at };
-    log(`start "${s.name}" from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
+    log(`start "${s.name}"${at100} from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""} at ${at.toFixed(0)}, ${band.openPeers().length} linked`);
     band.send(lastStart);
     player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended, () => at);
   } else {
-    log(`start "${s.name}" from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""}`);
+    log(`start "${s.name}"${at100} from bar ${opts.from}${opts.loopTo ? `, loop to ${opts.loopTo}` : ""}`);
     player.start(clicks(s, { ...opts, jumpCountIns: settings.jumpCountIns }), ended);
   }
   keepAwake(true);
@@ -900,6 +985,7 @@ function stop() {
   player.stop();
   log("stop");
   if (band.role === "leader") { lastStart = null; band.send({ k: "stop" }); }
+  if (!view) resetSpeed();
   keepAwake(!!band.role);
   render();
 }
@@ -947,7 +1033,7 @@ onDown($("next"), () => { current++; saveAll(); render(); });
 const stepSong = (by) => {
   if (player.playing || !songs()[current + by]) return;
   document.activeElement.blur();
-  current += by; sel = 0; panel = -1; renaming = -1; saveAll(); render();
+  current += by; sel = 0; panel = -1; renaming = -1; speed = 100; saveAll(); render();
 };
 onDown($("pPrev"), () => stepSong(-1));
 onDown($("pNext"), () => stepSong(1));
@@ -1001,7 +1087,7 @@ $("emptyExample").onclick = loadExample;
 
 // ---- lists: the Lists sheet, a list's ⋯ menu, and the list's Edit
 // A tap outside a sheet (on its backdrop) closes it.
-for (const id of ["listsSheet", "listMenu", "copySheet"]) {
+for (const id of ["listsSheet", "listMenu", "copySheet", "speedSheet"]) {
   const d = $(id);
   d.addEventListener("click", (e) => {
     const r = d.getBoundingClientRect();
@@ -1071,6 +1157,15 @@ $("deleteList").onclick = () => {
   saveAll();
   $("listMenu").close(); renderLists(); render();
   if (!lists.length) $("listsSheet").close();
+};
+
+// ⋯ → Move, copy, delete songs: opens that list in its Edit (tick, copy, delete, drag ☰). ✓ Done ends it.
+$("editSongs").onclick = () => {
+  if (player.playing) return;
+  if (menuAt !== listAt) { listAt = menuAt; current = 0; }
+  $("listMenu").close(); $("listsSheet").close();
+  listEdit = new Set(); $("scroller").scrollTop = 0;
+  saveAll(); render();
 };
 
 // The list's Edit. listEdit holds the ticked songs. The rows are made again only when the order or
@@ -1261,7 +1356,7 @@ function shareSong(s) {
 
 band.onJoin = (peer) => {
   // a new or returning follower: tell it what is on now
-  band.send({ k: "song", song: song() || null }, peer);
+  band.send({ k: "song", song: atSpeed(song()) || null }, peer);
   band.send(lastStart && player.playing ? lastStart : { k: "stop" }, peer);
 };
 
@@ -1499,7 +1594,7 @@ $("songDelete").onclick = () => {
 };
 $("songDone").onclick = () => $("songSheet").close();
 
-// List tab, Edit → + Song: a steady song after the current one, opened in the Song tab's Edit with its Song sheet
+// List tab → + Add song: a steady song after the current one, opened in the Song tab's Edit with its Song sheet
 $("add").onclick = () => {
   if (player.playing) return;
   document.activeElement.blur();
