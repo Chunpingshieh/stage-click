@@ -170,10 +170,10 @@ if (location.pathname.includes("/next/")) {
 <!-- Song tab: Speed, for practice. The song stays as it is. Back to 100% when you leave the song. -->
 <dialog id="speedSheet" class="sheet">
   <h2>Speed</h2>
-  <p class="small">For practice. Stage always plays 100%. Back to 100% when you leave this song. Quicker: hold the % button and slide left or right.</p>
+  <p class="small">For practice. Stage always plays 100%. Back to 100% when you leave this song. Quicker: hold the big number, or the % button at the top, and slide left or right.</p>
   <div id="speedRow">
     <button id="speedDown" aria-label="Slower">−5</button>
-    <div><b id="speedVal"></b><small id="speedBpm"></small></div>
+    <div id="speedDrag"><b id="speedVal"></b><small id="speedBpm"></small></div>
     <button id="speedUp" aria-label="Faster">+5</button>
   </div>
   <div id="speedPicks" class="row"></div>
