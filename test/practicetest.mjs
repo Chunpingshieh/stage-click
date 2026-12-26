@@ -36,9 +36,9 @@ try {
   const playing = () => js(`document.body.classList.contains("playing")`);
   const saved = () => js(`JSON.parse(localStorage.getItem("sc.lists"))[JSON.parse(localStorage.getItem("sc.list"))].songs`);
 
-  const tab = (t) => js(`document.querySelector('#tabs [data-tab="${t}"]').click(); true`);
-  const songBtn = () => tab("song");
-  const back = () => tab("list");
+  // the Song page: tap the current song in the list (or, already there, leave Edit); ‹ List goes back
+  const songBtn = () => js(`document.body.classList.contains("songview") ? document.body.classList.contains("editing") && document.getElementById("editDone").click() : document.querySelector("#list li.on").click(); true`);
+  const back = () => click("backBtn");
   // Edit: ✎ (bottom right) to go in, ✓ Done to come out
   const setView = async (v) => { const editing = await js(`document.body.classList.contains("editing")`); if ((v === "edit") !== editing) await click(v === "edit" ? "fab" : "editDone"); };
   const pick = () => text("pInfo");
@@ -50,13 +50,13 @@ try {
   const steadyTop = await listTop();
   await click("pNext"); await click("pNext");
   check((await listTop()) === steadyTop, "the list does not move for a map song", `${steadyTop} → ${await listTop()}`);
-  check((await js(`[...document.querySelectorAll("header button")].filter((b) => b.offsetParent).map((b) => b.textContent).join(" ")`)) === "List Song ⚙", "the top bar: List, Song, ⚙");
+  check((await js(`[...document.querySelectorAll("header button")].filter((b) => b.offsetParent).map((b) => b.textContent).join(" ")`)) === "Example ▾ ⚙", "the List page's top bar: the list's name and ⚙");
   check((await text("pName")) === "Changing song" && (await text("pIc")) === "▶" && (await pick()) === "", "the play row: ▶ and the song, nothing more");
 
   // ---- 2. song view, Play: picking a bar does not play
   await songBtn();
   check(await js(`document.body.classList.contains("songview") && !document.body.classList.contains("editing")`), "the Song tab shows the song, out of Edit");
-  check((await js(`[...document.querySelectorAll("header button")].filter((b) => b.offsetParent).map((b) => b.textContent).join(" ")`)) === "List Song 100% ⚙", "the Song tab's top bar: List, Song, Speed, ⚙");
+  check((await js(`[...document.querySelectorAll("header button")].filter((b) => b.offsetParent).map((b) => b.textContent).join(" ")`)) === "‹ List 100% ⚙", "the Song page's top bar: ‹ List, Speed, ⚙");
   // Speed: 80% plays every bpm at 80%, the song stays as it is; leaving the song sets it back to 100%
   await click("speedBtn"); await js(`document.querySelectorAll("#speedPicks button")[2].click(); true`); await click("speedDone");
   check((await pick()) === "Speed 80%" && (await js(`[...document.querySelectorAll("#bars h3 small")].map((e) => e.textContent).join(", ")`)) === "80 bpm, 112 bpm, 112→136, 136 bpm, 96 bpm" && (await saved())[2].parts[0].bpm === 100, "Speed 80%: the bpm shows at 80%, the song is not changed", await pick());

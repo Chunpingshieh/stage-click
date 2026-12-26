@@ -71,8 +71,8 @@ function toast(text, ms = 3500) {
 
 const onStage = () => settings.mode === "stage";
 
-// Practice has two tabs: List and Song.
-//   List: tap a song to open it in Song. The list's Edit is under the list name's ⋯.
+// Practice has two pages: List and Song.
+//   List: tap a song to open its Song page (‹ List goes back). The list's Edit is under the list name → ⋯.
 //   Song: tap a bar to start there; tap it again, then the last bar, for a loop. The pick goes
 //         back to the start when the song changes.
 //   Edit (Song, ✎ at the bottom right): change the song. Every change saves at once; ↶ takes it back (see track()).
@@ -159,13 +159,11 @@ function render() {
   body.toggle("editing", view === "edit");
   body.toggle("listedit", !!listEdit);
   body.toggle("anyedit", view === "edit" || !!listEdit);
-  for (const b of $("tabs").children) b.classList.toggle("on", (b.dataset.tab === "song") === !!view);
-  $("tabs").children[1].disabled = !has;
   $("now").hidden = !has; $("prow").hidden = !has; $("list").hidden = !has; $("empty").hidden = lists.length > 0;
   $("noSongs").hidden = has || !lists.length;
   if (lists.length) $("listName").textContent = setlist().title;
   $("listBtn").disabled = $("add").disabled = player.playing;
-  $("listbar").hidden = !lists.length;
+  $("listBtn").hidden = !lists.length;
   $("add").hidden = !lists.length || !!listEdit;
   $("fab").hidden = !view;
   $("fab").disabled = player.playing;
@@ -239,17 +237,11 @@ function closeSong() {
   view = null; undoSteps = []; seen = ""; barsKey = ""; resetSpeed();
   for (const d of ["ciSheet", "songSheet", "speedSheet"]) if ($(d).open) $(d).close();
 }
-// The tabs leave Edit. List ⇄ Song keeps the song and its pick.
-for (const b of $("tabs").children) {
-  onDown(b, () => {
-    document.activeElement.blur();
-    listEdit = null;
-    if (b.dataset.tab === "list") { if (view) closeSong(); }
-    else if (!view) { if (songs().length) return openSong(); }
-    else { view = "play"; sel = 0; panel = -1; renaming = -1; }
-    render();
-  });
-}
+// ‹ List: back to the list, also from Edit. The song keeps its pick.
+onDown($("backBtn"), () => {
+  document.activeElement.blur();
+  closeSong(); render();
+});
 // ✎ (Song tab) edits the song; ✓ Done (in the same corner) ends it.
 onDown($("fab"), () => {
   if (player.playing || !view) return;
@@ -268,9 +260,11 @@ function renderSpeed() {
   $("speedUp").disabled = speed >= MAX_SPEED;
   $("speedPicks").replaceChildren(...SPEEDS.map((v) => h("button", { class: v === speed ? "on" : null, onclick: () => setSpeed(v) }, `${v}`)));
 }
-onDown($("speedBtn"), () => {
-  if (player.playing || !view) return;
-  renderSpeed(); openDialog("speedSheet");
+// A tap opens the Speed sheet; hold and slide changes it at once, 1% a step.
+onSlide($("speedBtn"), {
+  get: () => speed, min: MIN_SPEED, max: MAX_SPEED, ready: () => !player.playing && !!view,
+  change: (v) => { speed = v; render(); }, done: () => render(),
+  tap: () => { renderSpeed(); openDialog("speedSheet"); },
 });
 $("speedDown").onclick = () => setSpeed(speed - 5);
 $("speedUp").onclick = () => setSpeed(speed + 5);
@@ -455,7 +449,12 @@ function partHead(s, j) {
     h("span", {}, h("span", { class: "handle", "data-drag": "part", "data-part": j }, "☰"), name),
     h("span", {}, countInChip(p, j), h("small", { class: "tapme", onclick: () => { panel = panel === j ? -1 : j; render(); } }, bpmText(p))));
   if (panel !== j) return [head];
-  const field = (label, k, attrs) => h("label", {}, label, h("input", { value: p[k] ?? "", "data-k": k, autocomplete: "off", ...attrs, onchange: (e) => setPart(j, k, e.target.value.trim()) }));
+  const field = (label, k, attrs) => {
+    const input = h("input", { value: p[k] ?? "", "data-k": k, autocomplete: "off", ...attrs, onchange: (e) => setPart(j, k, e.target.value.trim()) });
+    // bpm and "to": hold and slide to change, tap to type ("to" with none starts from the bpm)
+    onSlide(input, { get: () => Number(input.value) || p.bpm, min: 20, max: 600, change: (v) => { input.value = v; }, done: (v) => setPart(j, k, String(v)), tap: typeIn(input) });
+    return h("label", {}, label, input);
+  };
   return [head, h("div", { class: "panel" },
     h("div", { class: "two" },
       field("bpm", "bpm", { type: "number", inputmode: "decimal" }),
@@ -504,6 +503,8 @@ function steadyCard(s, edit) {
         } })
       : h("b", {}, s[k]);
     const bump = (by) => { s[k] = Math.min(max, Math.max(min, Math.round(s[k]) + by)); if (edit) val.value = s[k]; };
+    // bpm: hold and slide to change it, tap to type it
+    if (edit && k === "bpm") onSlide(val, { get: () => s.bpm, min, max, change: (v) => { s.bpm = v; val.value = v; }, done: () => render(), tap: typeIn(val) });
     const step = (by) => { const b = h("button", { "aria-label": `${by < 0 ? "Less" : "More"} ${label}` }, by < 0 ? "−" : "+"); onRepeat(b, () => bump(by)); return b; };
     return h("div", { class: "tile" }, h("div", { class: "v" }, step(-1), val, step(1)), h("small", {}, label));
   };
@@ -515,6 +516,37 @@ function steadyCard(s, edit) {
     edit ? h("p", { class: "small" }, "Off: every click sounds the same, count-in too. Beats per bar still sets the count-in length.") : null,
   ].filter(Boolean);
 }
+// Hold a number and slide: one step per SLIDE_PX, right for more, left for less.
+// A tap with no slide runs tap() (a field: type the number). change(v) runs on each step,
+// done(v) on the lift after a slide, so a slide is one change (one ↶ step).
+const SLIDE_PX = 6;
+function onSlide(el, { get, change, done, tap, min, max, ready = () => true }) {
+  el.style.touchAction = "none";
+  el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || el.disabled || !ready()) return;
+    e.preventDefault();   // no focus yet: a slide must not open the keyboard
+    skipClick = true;
+    const x0 = pt(e).x, v0 = get();
+    let moved = false, last = v0;
+    el.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dx = pt(ev).x - x0;
+      if (!moved && Math.abs(dx) < SLIDE_PX) return;
+      if (!moved) { moved = true; el.classList.add("sliding"); }
+      const v = Math.min(max, Math.max(min, Math.round(v0 + dx / SLIDE_PX)));
+      if (v !== last) { last = v; change(v); }
+    };
+    const end = (ev) => {
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", end); el.removeEventListener("pointercancel", end);
+      el.classList.remove("sliding");
+      if (moved) done(last); else if (ev.type === "pointerup") tap();
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+  });
+  el.addEventListener("click", () => { if (!el.disabled && ready()) tap(); });   // a tap without pointer events (a click after one is skipped)
+}
+const typeIn = (input) => () => { input.focus(); input.select(); };
+
 // − and +: one step on touch, then more while the finger stays. The screen is made again on lift.
 function onRepeat(el, step) {
   let timer = null;
