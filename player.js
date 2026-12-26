@@ -37,9 +37,14 @@ export class Player {
     this.open();
     setInterval(() => { this.watchClock(); this.readAudioClock(); }, 100);
     // iPhone: back from another app, the sound can stay "interrupted". Suspend and resume often brings it back.
+    // iPhone: two apps that both hold the sound fight over it, and one goes silent (two copies of this app, for one).
+    // So with no song playing, let go of the sound when the screen hides. The next tap makes new audio (see wake).
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden) this.away = true;
-      else if (this.ctx.state !== "running") this.kick();
+      if (document.hidden) {
+        this.away = true;
+        if (!this.playing && this.buffers.normal) this.ctx.close().catch(() => {});
+      }
+      else if (this.ctx.state !== "running" && this.ctx.state !== "closed") this.kick();
     });
     const load = async (name) => {
       const data = await (await fetch(`sounds/${name}.wav`)).arrayBuffer();

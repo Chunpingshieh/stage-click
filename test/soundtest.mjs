@@ -79,7 +79,9 @@ try {
   const b5 = await bar(); await sleep(2500); const b6 = await bar();
   check(await playing() && b6 > b5, "the song goes on", `bar ${b5} → ${b6}`);
   await tapStart();
-  await screen(true); await sleep(300); await screen(false); await sleep(300);
+  await screen(true); await sleep(300);
+  check((await state()) === "closed", "with no song playing, hiding the screen lets go of the sound", await state());
+  await screen(false); await sleep(300);
   await tapStart(); await sleep(1500);
   check((await ctxs()) === 5 && await playing() && (await bar()) >= 1, "Start after the screen was hidden makes new audio and plays", `${await ctxs()} audio, bar ${await bar()}`);
   check(await logHas("screen was hidden: make new audio") && await logHas("start \"") && await logHas("stop"), "the log shows the new audio, Start and Stop");
