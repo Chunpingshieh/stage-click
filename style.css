@@ -40,7 +40,7 @@ header { display: flex; gap: 8px; align-items: center; padding: 10px 0; }
 .seg { display: flex; flex: 1; background: var(--panel); border-radius: 12px; padding: 3px; }
 .seg button { flex: 1; border: 0; background: none; min-height: 40px; }
 .seg button.on { background: #3a3a3a; }
-#settingsBtn { width: 48px; font-size: 22px; padding: 0; margin-left: auto; }
+#settingsBtn { flex: none; width: 48px; font-size: 22px; padding: 0; margin-left: auto; }
 
 #now { text-align: center; padding: 8px 0 4px; }
 #pos { display: block; color: var(--dim); }
@@ -87,7 +87,19 @@ body.practice.anyedit #scroller { padding-bottom: 12px; }
 #pInfo:empty { display: none; }
 #pInfo b { background: rgba(0, 0, 0, 0.28); border-radius: 6px; padding: 0 6px; font-weight: 600; }
 
-/* ✎ at the bottom right, on both tabs. In Edit, the bottom bar has ✓ Done in that corner. */
+/* Speed (Song tab): blue when it is not 100%, so a slow song is never a surprise. */
+#speedBtn { flex: none; width: 64px; padding: 0; font-weight: 700; }
+#speedBtn.slow { background: #6cb4ff; border-color: #6cb4ff; color: #0b1a2a; }
+#speedRow { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+#speedRow button { width: 72px; font-size: 22px; }
+#speedRow div { flex: 1; text-align: center; }
+#speedRow b { display: block; font-size: 36px; line-height: 1.1; }
+#speedRow small { color: var(--dim); }
+#speedPicks button { padding: 12px 0; }
+#speedPicks button.on { background: #6cb4ff; border-color: #6cb4ff; color: #0b1a2a; font-weight: 700; }
+#bars.slow h3 small, #bars.slow .steady .tile:first-child b { color: #6cb4ff; }
+
+/* ✎ at the bottom right of the Song tab. In Edit, the bottom bar has ✓ Done in that corner. */
 #fab { position: fixed; right: max(16px, var(--sa-r)); bottom: calc(16px + var(--sa-b)); z-index: 3; width: 60px; height: 60px; padding: 0; border-radius: 30px; font-size: 24px; background: #2a2a2a; border-color: #555; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6); }
 body:not(.anyedit) .anyedit-only, body.anyedit #fab { display: none !important; }
 #ebar { display: flex; gap: 8px; flex: none; padding: 8px 0 12px; border-top: 1px solid var(--line); }
@@ -98,7 +110,7 @@ body:not(.anyedit) .anyedit-only, body.anyedit #fab { display: none !important; 
 dialog input[type="range"] { padding: 0; border: 0; background: none; height: 36px; }
 
 /* Song tab. Tap a bar: start there; tap it again: a loop from it. Edit: change the song. */
-body:not(.songview) .song-only, body:not(.editing) .edit-only { display: none !important; }
+body:not(.songview) .song-only, body:not(.editing) .edit-only, body.songview .list-only { display: none !important; }
 body.songview #list, body.songview #noSongs { display: none !important; }
 .beta { font-size: 12px; color: #6cb4ff; border: 1px solid #2f6fb5; border-radius: 6px; padding: 0 4px; vertical-align: 1px; }
 #bars h3 { display: flex; justify-content: space-between; margin: 0; padding: 12px 0 6px; font-size: 17px; font-weight: 600; }
@@ -206,11 +218,13 @@ body.editing #bars .grid button { border-style: dashed; }
 #list li .meta { color: var(--dim); font-size: 15px; }
 #list li.on { background: #262626; }
 #list li.on .name { color: var(--accent); font-weight: 600; }
+#list li .go { color: var(--dim); }
 body.playing #list li { opacity: 0.5; }
 body.playing #list li.on { opacity: 1; }
+#add { background: none; border-style: dashed; color: var(--dim); margin-top: 12px; }
 
-/* List tab, Edit: the list's name (all lists) and + Song above the songs */
-#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0 0; }
+/* List tab: the list's name (all lists) above the songs */
+#listbar { display: flex; gap: 8px; align-items: center; padding: 8px 0; }
 #listBtn { flex: 1; min-width: 0; text-align: left; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #listBtn small { color: var(--dim); font-weight: 400; }
 #noSongs { color: var(--dim); text-align: center; }
@@ -345,6 +359,11 @@ html.land #ebar { flex-wrap: wrap; border-top: 0; padding: 8px 0 0; }
 html.land #ebar button { flex: 1 1 40%; font-size: 15px; }
 html.land #editDone { flex: 1 1 40% !important; width: auto; }
 html.land #fab { bottom: max(12px, var(--sa-b)); }
+/* The rail is 200px: tabs, Speed and ⚙ fit when they are a little smaller. */
+html.land header { gap: 6px; }
+html.land #tabs button { font-size: 15px; padding: 0 2px; }
+html.land #speedBtn { width: 50px; font-size: 15px; }
+html.land #settingsBtn { width: 40px; }
 
 /* Song tab: two short lines in one row, a gray line between them (app.js pairLines). */
 html.land #bars .pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 15px; position: relative; }
