@@ -87,6 +87,7 @@ try {
   check(await logHas("screen was hidden: make new audio") && await logHas("start \"") && await logHas("stop"), "the log shows the new audio, Start and Stop");
   await tapStart();
 
+  check(await logHas("version: stage-click-v"), "the log shows the app version");
   check((await js(`JSON.parse(localStorage.getItem("sc.log")).filter((l) => l.includes("error")).join(" / ")`)) === "", "no errors in the log");
 } catch (e) {
   console.log("FAIL", e.message); failed++;

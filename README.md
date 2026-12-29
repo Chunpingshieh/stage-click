@@ -51,7 +51,7 @@ The line under the top bar shows the link: "Leading · 3 phones linked · ±2 ms
 
 **No internet at all:** after 6 s the line says "no internet: tap here to scan codes". Each follower then shows a QR code: the leader taps Scan code and scans it, then the follower taps Scan code and scans the leader's answer. With internet, no QR codes show.
 
-When the clicks sound apart, tap the line under the top bar on each phone and take a screenshot before you turn band mode off: the grey lines at the bottom show the clock and audio numbers. **Save log** (Settings → Band) shares a text file of what the phone did: links, starts, sound on and off, and those numbers every 5 s.
+When the clicks sound apart, tap the line under the top bar on each phone and take a screenshot before you turn band mode off: the grey lines at the bottom show the clock and audio numbers. **Save log** (Settings → Band) shares a text file of what the phone did: the app version each time it opens, links, starts, sound on and off, and those numbers every 5 s.
 
 How it works: the phones talk straight to each other (WebRTC). To open that link they swap a short code with their network addresses, through a free public MQTT broker (`relay.js`, only the code, never the clicks) or by QR code. A public STUN server tells each phone its internet address, so phones on different networks can find each other. A follower pings the leader 10 times a second to learn the time difference between the two phones (the ± is half the fastest round trip), and the leader sends one start time for each song.
 

@@ -1384,6 +1384,8 @@ band.onMessage = (m) => {
 band.onChange = () => { if (waitingStart && band.err !== null) followStart(waitingStart); render(); };
 band.log = log;
 log(`open ${location.pathname} · ${navigator.userAgent.replace(/^.*?\(|\).*$/g, "")}`);
+// which version ran: an old one can stay on the phone after a release
+screenVersion.then((v) => log(`version: ${v}`));
 document.addEventListener("visibilitychange", () => log(`screen ${document.visibilityState}`));
 // every 5 s in a band: the clock and audio numbers
 setInterval(() => { if (band.role) log(details().replace("\n", " | ") + (player.playing ? " | playing" : "")); }, 5000);
