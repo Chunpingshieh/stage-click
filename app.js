@@ -173,8 +173,8 @@ function render() {
   $("vol").value = settings.volume;
   $("play").textContent = player.playing ? "Stop" : "Start";
   $("play").classList.toggle("stop", player.playing);
-  $("prev").disabled = player.playing || current === 0;
-  $("next").disabled = player.playing || current >= songs().length - 1;
+  $("prev").disabled = current === 0;
+  $("next").disabled = current >= songs().length - 1;
   renderPlayRow();
   if (listEdit) renderListEdit();
   if (!has) { $("list").replaceChildren(); return; }
@@ -188,6 +188,9 @@ function render() {
   const upNext = (label, i) => (i < songs().length ? `${label}: ${i + 1}. ${songs()[i].name}` : "");
   $("next1").textContent = upNext("Next", current + 1) || "Last song";
   $("next2").textContent = upNext("Then", current + 2);
+  const numbered = (i) => (songs()[i] ? `${i + 1}. ${songs()[i].name}` : "");
+  $("prevName").textContent = numbered(current - 1);
+  $("nextName").textContent = numbered(current + 1);
 
   if (!listEdit) {
     listKey = "";
@@ -1027,8 +1030,20 @@ player.onState = () => {
   render();
 };
 player.log = log;
-onDown($("prev"), () => { current--; saveAll(); render(); });
-onDown($("next"), () => { current++; saveAll(); render(); });
+// Prev and Next on Stage, also while a song plays: a steady song starts right away,
+// a song with a tempo map stops the click and waits for Start.
+function switchSong(by) {
+  const to = songs()[current + by];
+  if (!to) return;
+  const startNow = player.playing && isSteady(to);
+  if (player.playing && !startNow) stop();
+  current += by; saveAll();
+  if (startNow) play(); else render();
+}
+// While a song plays with the sound off, they wait for the lift, like Start.
+const canSwitch = () => !player.playing || player.running;
+onDown($("prev"), () => switchSong(-1), canSwitch);
+onDown($("next"), () => switchSong(1), canSwitch);
 // ‹ › in Practice: the next song, on either tab and in Edit. While a song plays, ‹ shows the beat.
 const stepSong = (by) => {
   if (player.playing || !songs()[current + by]) return;

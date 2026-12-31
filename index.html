@@ -35,12 +35,14 @@ if (location.pathname.includes("/next/")) {
 <main>
   <!-- Stage: one screen, a huge Start/Stop -->
   <section id="now" class="stage-only">
-    <div id="head"><span id="pos"></span><h1 id="title"></h1></div>
-    <div id="infoRow"><div id="info"></div><div id="dots"></div></div>
+    <div id="song">
+      <div id="head"><span id="pos"></span><h1 id="title"></h1></div>
+      <div id="infoRow"><div id="info"></div><div id="dots"></div></div>
+    </div>
     <button id="play" class="leader-only">Start</button>
     <div class="row leader-only">
-      <button id="prev">◀ Prev</button>
-      <button id="next">Next ▶</button>
+      <button id="prev">◀ Prev<small id="prevName"></small></button>
+      <button id="next">Next ▶<small id="nextName"></small></button>
     </div>
     <div id="upnext" class="leader-only"><div id="next1"></div><div id="next2"></div></div>
   </section>
