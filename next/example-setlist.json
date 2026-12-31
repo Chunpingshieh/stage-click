@@ -1,0 +1,11 @@
+{"title": "Example", "songs": [
+  {"name": "Steady song", "bpm": 120, "beats": 4},
+  {"name": "Waltz", "bpm": 96, "beats": 3},
+  {"name": "Changing song", "countIn": "4", "parts": [
+    {"name": "Intro", "bpm": 100, "bars": "4x4"},
+    {"name": "Verse", "bpm": 140, "bars": "4x7 2"},
+    {"name": "Speed up", "bpm": 140, "to": 170, "bars": "4x4"},
+    {"name": "Odd bars", "bpm": 170, "bars": "7x4 5 6"},
+    {"name": "Ending", "bpm": 120, "bars": "4 r4 4 r4 4"}
+  ]}
+]}
